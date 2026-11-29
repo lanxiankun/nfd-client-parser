@@ -63,11 +63,18 @@ sys.exit(not (response.get("ok") and response.get("app") == "nfd-termux"))
   return 1
 }
 
+install_apk() {
+  # Release and debug APKs may use different signing keys, so replace rather
+  # than upgrade in place.
+  adb uninstall "$app" >/dev/null 2>&1 || true
+  adb install "$1"
+}
+
 if [[ $# == 2 ]]; then
-  adb install -r "$2"
+  install_apk "$2"
   cold_start
 fi
-adb install -r "$apk"
+install_apk "$apk"
 if [[ "${NFD_TEST_RECOVERY:-0}" == 1 ]]; then
   adb shell run-as "$app" rm -f files/embedded-runtime/.interpreter
 fi
