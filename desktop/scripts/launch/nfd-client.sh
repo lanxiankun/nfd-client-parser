@@ -2,7 +2,7 @@
 cd "$(dirname "$0")" || exit 1
 exec java \
   --module-path javafx \
-  --add-modules javafx.controls \
+  --add-modules javafx.controls,javafx.web \
   --enable-native-access=javafx.graphics \
   -cp "nfd-desktop.jar:lib/*" \
   cn.qaiu.nfd.desktop.Main "$@"

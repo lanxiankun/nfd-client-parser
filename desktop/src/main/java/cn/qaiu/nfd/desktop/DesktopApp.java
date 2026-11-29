@@ -13,12 +13,9 @@ import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
-import javafx.geometry.Side;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -26,6 +23,7 @@ import javafx.scene.input.KeyCombination;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -49,8 +47,7 @@ public final class DesktopApp extends Application {
     private DownloadManager manager;
     private BrowsePane browse;
     private TasksPane tasks;
-    private TabPane navigation;
-    private Tab parseTab;
+    private NavRail navigation;
     private Ui.StatusBar status;
     private String lastClipboard = "";
 
@@ -76,28 +73,29 @@ public final class DesktopApp extends Application {
         HBox header = Ui.row(12, title, Ui.spacer(), Ui.label("本机解析", "runtime-label"));
         header.getStyleClass().add("header");
 
-        parseTab = new Tab("解析", browse);
-        Tab downloadTab = new Tab("下载", tasks);
         HistoryPane historyPane = new HistoryPane(history, item -> {
-            navigation.getSelectionModel().select(parseTab);
+            showParse();
             browse.reparse(item.link(), item.password());
         }, status);
-        Tab historyTab = new Tab("历史", historyPane);
-        historyTab.setOnSelectionChanged(event -> {
-            if (historyTab.isSelected()) {
-                historyPane.refresh();
+        SettingsPane settingsPane = new SettingsPane(settings, manager, auths, status);
+        StackPane pages = new StackPane(browse);
+        navigation = new NavRail();
+        navigation.onChange(section -> {
+            switch (section) {
+                case PARSE -> pages.getChildren().setAll(browse);
+                case DOWNLOAD -> pages.getChildren().setAll(tasks);
+                case HISTORY -> {
+                    historyPane.refresh();
+                    pages.getChildren().setAll(historyPane);
+                }
+                case SETTINGS -> pages.getChildren().setAll(settingsPane);
             }
         });
-        Tab settingsTab = new Tab("设置", new SettingsPane(settings, manager, auths, status));
-        navigation = new TabPane(parseTab, downloadTab, historyTab, settingsTab);
-        navigation.setSide(Side.BOTTOM);
-        navigation.setTabMinWidth(70);
-        navigation.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        navigation.getStyleClass().add("main-navigation");
-        BorderPane.setMargin(navigation, new Insets(0, 16, 0, 16));
+        BorderPane.setMargin(pages, new Insets(0, 16, 0, 16));
         BorderPane.setMargin(status, new Insets(4, 16, 12, 16));
 
-        BorderPane root = new BorderPane(navigation, header, null, status, null);
+        BorderPane body = new BorderPane(pages, header, null, status, null);
+        BorderPane root = new BorderPane(body, null, null, null, navigation);
         root.getStyleClass().add("app");
         List<String> installedFonts = Font.getFamilies();
         List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
@@ -112,7 +110,7 @@ public final class DesktopApp extends Application {
         installDragAndDrop(scene);
 
         stage.setTitle("NFD 网盘直链");
-        stage.setMinWidth(780);
+        stage.setMinWidth(860);
         stage.setMinHeight(560);
         stage.setScene(scene);
         stage.focusedProperty().addListener((observable, was, focused) -> {
@@ -141,9 +139,8 @@ public final class DesktopApp extends Application {
 
         Timeline ticker = new Timeline(new KeyFrame(Duration.millis(500), event -> {
             tasks.sync();
-            long active = tasks.activeCount();
-            downloadTab.setText(active > 0 ? "下载 (" + active + ")" : "下载");
-            if (historyTab.isSelected()) {
+            navigation.setDownloadBadge(tasks.activeCount());
+            if (navigation.selected() == NavRail.Section.HISTORY) {
                 historyPane.refresh();
             }
         }));
@@ -169,13 +166,17 @@ public final class DesktopApp extends Application {
         tasks.sync();
     }
 
+    private void showParse() {
+        navigation.select(NavRail.Section.PARSE);
+        browse.focusLink();
+    }
+
     private void installShortcuts(Scene scene) {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.L, KeyCombination.SHORTCUT_DOWN), () -> {
-            navigation.getSelectionModel().select(parseTab);
-            browse.focusLink();
+            showParse();
         });
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), () -> {
-            navigation.getSelectionModel().select(parseTab);
+            showParse();
             browse.parse();
         });
     }
@@ -191,7 +192,7 @@ public final class DesktopApp extends Application {
             String text = event.getDragboard().hasUrl() ? event.getDragboard().getUrl() : event.getDragboard().getString();
             boolean ok = text != null && ShareSession.extractUrl(text) != null;
             if (ok) {
-                navigation.getSelectionModel().select(parseTab);
+                showParse();
                 browse.setLink(text.trim());
                 browse.parse();
             }

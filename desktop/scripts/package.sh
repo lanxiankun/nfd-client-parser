@@ -47,7 +47,7 @@ LAYOUT="$ROOT/target/nfd-desktop"
 [ -f "$LAYOUT/nfd-desktop.jar" ] || { echo "missing $LAYOUT/nfd-desktop.jar" >&2; exit 1; }
 
 echo "==> self-test on the plain class path"
-java --module-path "$LAYOUT/javafx" --add-modules javafx.controls \
+java --module-path "$LAYOUT/javafx" --add-modules javafx.controls,javafx.web \
   -cp "$LAYOUT/nfd-desktop.jar$SEP$LAYOUT/lib/*" cn.qaiu.nfd.desktop.Main --self-test
 
 # jpackage puts every jar under --input on the class path, so JavaFX (linked into the runtime
@@ -63,7 +63,7 @@ cp "$LAYOUT"/lib/*.jar "$INPUT/lib/"
 # Parser needs: java.se (scripting, sql, naming, management), jdk.unsupported (Netty), jdk.crypto.ec
 # (ECDHE TLS), jdk.charsets (GBK pages), jdk.dynalink (Nashorn), jdk.localedata, jdk.zipfs,
 # jdk.naming.dns/jdk.net (Netty DNS), jdk.httpserver (self-test).
-MODULES="java.se,jdk.unsupported,jdk.crypto.ec,jdk.charsets,jdk.dynalink,jdk.localedata,jdk.zipfs,jdk.naming.dns,jdk.net,jdk.httpserver,jdk.management,javafx.controls"
+MODULES="java.se,jdk.unsupported,jdk.crypto.ec,jdk.charsets,jdk.dynalink,jdk.localedata,jdk.zipfs,jdk.naming.dns,jdk.net,jdk.httpserver,jdk.management,javafx.controls,javafx.web"
 
 # macOS bundles reject a version whose first number is 0; the file name keeps the real version.
 APP_VERSION="${VERSION%%[-+]*}"
