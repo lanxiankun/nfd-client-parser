@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decode NFD_* Android signing secrets into a keystore + source-able signing.env.
 # Prints a single line: "debug" (no secret) or "ready /path/to/signing.env".
-# Never prints secret values. keytool output is discarded.
+# Never prints secret values. keytool/jarsigner output is discarded.
 set -euo pipefail
 set +x
 
@@ -44,14 +44,31 @@ elif can_open JKS; then
 else
   die "The Android release keystore could not be opened as PKCS12 or JKS. Check NFD_* signing secrets and store type."
 fi
-
-if ! keytool -certreq -keystore "$raw" -storetype "$storetype" -alias "$KEY_ALIAS" \
-    -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -file "$dir/check.csr" \
-    >/dev/null 2>"$dir/keytool.err"; then
-  die "The Android release key could not be unlocked. Check NFD_KEY_ALIAS and NFD_KEY_PASSWORD."
-fi
-rm -f "$dir/check.csr" "$dir/keytool.err"
 mv "$raw" "$dest"
+
+# jarsigner decrypts the private key, unlike keytool -list. PKCS12 keys often use the
+# store password even when a separate key password is configured.
+mkdir -p "$dir/probe"
+printf 'nfd\n' > "$dir/probe/nfd.txt"
+jar cf "$dir/probe.jar" -C "$dir/probe" nfd.txt
+
+sign_probe() {
+  local pass_var="$1"
+  jarsigner -keystore "$dest" -storetype "$storetype" \
+    -storepass:env KEYSTORE_PASSWORD -keypass:env "$pass_var" \
+    -signedjar "$dir/probe-signed.jar" "$dir/probe.jar" "$KEY_ALIAS" \
+    >/dev/null 2>"$dir/jarsigner.err"
+}
+
+if sign_probe KEY_PASSWORD; then
+  :
+elif sign_probe KEYSTORE_PASSWORD; then
+  KEY_PASSWORD="$KEYSTORE_PASSWORD"
+  echo "The signing key unlocks with the keystore password."
+else
+  die "The Android release key could not be unlocked for signing. Check NFD_KEY_ALIAS and NFD_KEY_PASSWORD."
+fi
+rm -rf "$dir/probe" "$dir/probe.jar" "$dir/probe-signed.jar" "$dir/keytool.err" "$dir/jarsigner.err"
 
 {
   printf '%s=%q\n' NFD_KEYSTORE_FILE "$dest"
