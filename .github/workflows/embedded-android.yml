@@ -2,6 +2,19 @@ name: Embedded Android runtime
 
 on:
   workflow_call:
+    inputs:
+      live:
+        type: boolean
+        required: false
+        default: false
+      require_signing:
+        type: boolean
+        required: false
+        default: false
+      debug_signing:
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - 'android/**'
@@ -9,6 +22,8 @@ on:
       - 'core/**'
       - 'termux/**'
       - '.github/workflows/embedded-android.yml'
+      - '.github/scripts/android-release-signing.sh'
+      - '.github/scripts/android-verify-apk-cert.sh'
   workflow_dispatch:
     inputs:
       live:
@@ -50,13 +65,43 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install aria2c for download regression tests
         run: sudo apt-get install -y aria2
+      - name: Release signing key (optional)
+        if: ${{ inputs.debug_signing != true }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NFD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NFD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NFD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NFD_KEY_PASSWORD }}
+          NFD_REQUIRE_SIGNING: ${{ inputs.require_signing && '1' || '' }}
+        run: |
+          result="$(.github/scripts/android-release-signing.sh)"
+          case "$result" in
+            debug)
+              echo "::notice::No NFD_KEYSTORE_BASE64 secret: APKs are signed with the debug key (fine for testing, not for distribution)."
+              ;;
+            ready\ *)
+              echo "NFD_SIGNING_ENV=${result#ready }" >> "$GITHUB_ENV"
+              echo "Release keystore ready; assembleRelease will use the release signing config."
+              ;;
+            *)
+              echo "::error::Unexpected signing script output"
+              exit 1
+              ;;
+          esac
       - name: Build runtime and APK
         run: |
+          set -euo pipefail
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK_VERSION"
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" \
             android/runtime/build.sh "$ABI" "$RUNNER_TEMP/nfd-runtime"
           cd android
           export NFD_TEST_ARIA2C="$(command -v aria2c)"
+          if [ -n "${NFD_SIGNING_ENV:-}" ] && [ -f "$NFD_SIGNING_ENV" ]; then
+            set -a
+            # shellcheck disable=SC1090
+            source "$NFD_SIGNING_ENV"
+            set +a
+          fi
           ./gradlew --no-daemon -PembeddedAbi="$ABI" -PembeddedRuntimeDir="$RUNNER_TEMP/nfd-runtime" \
             :core:test :daemon:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - name: Check release size and contents
@@ -64,7 +109,8 @@ jobs:
           parser="$(sed -n 's/^parser = "\(.*\)"$/\1/p' android/gradle/libs.versions.toml)"
           apk="android/app/build/outputs/apk/release/app-$ABI-release.apk"
           android/runtime/verify-apk.py "$apk" "$ABI" "$parser"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          NFD_SIGNING_STATUS="$RUNNER_TEMP/nfd-signing-embedded-$ABI.txt" \
+            .github/scripts/android-verify-apk-cert.sh "$apk"
       - name: Enable KVM for the test emulator
         if: matrix.abi == 'x86_64'
         run: |
@@ -87,7 +133,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/embedded-release"
           cp "android/app/build/outputs/apk/release/app-$ABI-release.apk" \
             "$RUNNER_TEMP/embedded-release/nfd-android-embedded-$version-$ABI.apk"
+      - name: Forget signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/nfd-signing"
       - uses: actions/upload-artifact@v6
         with:
           name: embedded-android-${{ matrix.abi }}
           path: ${{ runner.temp }}/embedded-release/*.apk
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: signing-embedded-${{ matrix.abi }}
+          path: ${{ runner.temp }}/nfd-signing-embedded-${{ matrix.abi }}.txt
+          if-no-files-found: ignore

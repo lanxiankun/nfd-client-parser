@@ -19,6 +19,12 @@ fun versionCodeOf(version: String): Int {
 val abiCodes = linkedMapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 
 val releaseKeystore: String? = System.getenv("NFD_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+val releaseStoreType: String? = System.getenv("NFD_KEYSTORE_TYPE")?.takeIf { it.isNotBlank() }
+if (releaseKeystore != null) {
+    logger.lifecycle("Signing release APKs with the release keystore.")
+} else {
+    logger.lifecycle("No NFD_KEYSTORE_FILE; signing release APKs with the debug key.")
+}
 val embeddedAbi = providers.gradleProperty("embeddedAbi").orNull
 val embeddedRuntimeDir = providers.gradleProperty("embeddedRuntimeDir").orNull?.let(rootProject::file)
 require(embeddedAbi == null || embeddedAbi in setOf("arm64-v8a", "x86_64")) { "Unsupported embeddedAbi: $embeddedAbi" }
@@ -47,6 +53,9 @@ android {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
+                if (releaseStoreType != null) {
+                    storeType = releaseStoreType
+                }
                 storePassword = System.getenv("NFD_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("NFD_KEY_ALIAS")
                 keyPassword = System.getenv("NFD_KEY_PASSWORD")
