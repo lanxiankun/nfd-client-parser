@@ -247,3 +247,107 @@
 .settings-tabs > .tab-header-area > .tab-header-background {
     -fx-background-color: white;
 }
+
+.settings-pane {
+    -fx-background-color: white;
+    -fx-background-radius: 12;
+    -fx-border-color: #d6deeb;
+    -fx-border-radius: 12;
+    -fx-padding: 12;
+}
+
+.settings-inner-scroll, .settings-inner-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.nav-rail {
+    -fx-background-color: #f8f9ff;
+    -fx-padding: 12 8 16 8;
+    -fx-spacing: 4;
+    -fx-pref-width: 84;
+    -fx-min-width: 84;
+    -fx-border-color: transparent #e6ebf1 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.nav-item-slot {
+    -fx-padding: 0;
+}
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 12;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-border-radius: 12;
+    -fx-padding: 10 6 10 6;
+    -fx-cursor: hand;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-text-fill: #40516b;
+}
+
+.nav-item:hover, .nav-item:focused:hover {
+    -fx-background-color: #edf2ff;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+}
+
+.nav-item:focused {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+.nav-item:selected, .nav-item:selected:hover, .nav-item:selected:focused, .nav-item:selected:armed {
+    -fx-background-color: #d9e6ff;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-text-fill: #173e72;
+}
+
+.nav-item .nav-icon {
+    -fx-stroke: #40516b;
+}
+
+.nav-item:selected .nav-icon {
+    -fx-stroke: #173e72;
+}
+
+.nav-badge {
+    -fx-background-color: #1e6fd9;
+    -fx-text-fill: white;
+    -fx-background-radius: 8;
+    -fx-padding: 0 5 0 5;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-min-width: 16px;
+    -fx-alignment: center;
+}
+
+.web-login {
+    -fx-background-color: white;
+    -fx-border-color: #d6deeb;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+
+.web-login-title {
+    -fx-font-weight: 700;
+    -fx-text-fill: #191c23;
+}
+
+.web-login-toolbar .button {
+    -fx-padding: 6 14 6 14;
+}
+
+.web-login-address {
+    -fx-background-color: #f3f6fa;
+    -fx-border-color: #e6ebf1;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 6 10 6 10;
+}

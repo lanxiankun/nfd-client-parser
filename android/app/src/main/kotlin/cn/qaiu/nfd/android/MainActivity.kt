@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -41,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cn.qaiu.nfd.android.termux.StoragePaths
 import cn.qaiu.nfd.android.runtime.ParserService
 import cn.qaiu.nfd.android.termux.TermuxBridge
 import cn.qaiu.nfd.android.ui.BrowseScreen
@@ -67,22 +64,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        @Suppress("DEPRECATION")
-        val root = Environment.getExternalStorageDirectory().absolutePath
-        val path = StoragePaths.fromTreeDocument(uri.authority, runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull(), root)
-        if (path == null) {
-            viewModel.toast("无法使用该位置：请选择手机内部存储中的文件夹，或直接填写路径")
-        } else {
-            viewModel.setDownloadDir(path)
-        }
+        if (uri != null) viewModel.onDownloadFolderPicked(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleShare(intent)
-        setContent { NfdTheme { App(viewModel, ::startDaemon, ::startBootstrap) { folderPicker.launch(null) } } }
+        setContent {
+            NfdTheme {
+                App(viewModel, ::startDaemon, ::startBootstrap) {
+                    folderPicker.launch((application as NfdApp).prefs.downloadTreeUri)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

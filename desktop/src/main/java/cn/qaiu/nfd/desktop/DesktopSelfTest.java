@@ -28,6 +28,8 @@ final class DesktopSelfTest {
         SelfTest test = new SelfTest(out);
         test.check("JavaFX runtime " + javafxVersion(), () -> ModuleLayer.boot().findModule("javafx.controls").isPresent()
                 || Class.forName("javafx.scene.control.Button") != null);
+        test.check("JavaFX WebView", () -> ModuleLayer.boot().findModule("javafx.web").isPresent()
+                || Class.forName("javafx.scene.web.WebView") != null);
         test.runtimeChecks();
         test.check("download engine (local HTTP)", DesktopSelfTest::localDownload);
         test.check("data directory " + AppPaths.dataDir(), () -> {

@@ -114,7 +114,7 @@ Termux 版需要额外安装 Termux，下载由守护进程执行，App 被系�
 
 ### 设置页
 
-- **下载位置**：可以填写完整路径，或点「选择文件夹」用系统选择器挑选内部存储里的目录（如 Download、Movies）。文件由 Termux 写入，所以守护进程会先创建目录并试写一个临时文件，写不进去会直接报错并保留原来的位置；Android/data 和外置 SD 卡通常不可写。设置保存在 `~/.nfd/daemon.properties`，「恢复默认」回到 Download/nfd，只影响之后添加的任务。
+- **下载位置**：内置版和 Termux 版都以系统「选择文件夹」为主，完整路径会换行显示，不再依赖单行输入框。「恢复默认」仍可用；需要时也可展开「手动填写路径」。守护进程会先创建目录并试写一个临时文件，写不进去会直接报错并保留原来的位置。内置版会记住对该目录的访问授权；若系统分区存储不允许直接写入公共目录，文件会先下到应用目录，完成后再自动保存到所选文件夹。Termux 版请先运行 `termux-setup-storage` 并授权，Android/data 和外置 SD 卡通常不可写。设置保存在 `~/.nfd/daemon.properties`，「恢复默认」回到默认位置，只影响之后添加的任务。
 - **网盘账号**：夸克、UC 的 Cookie，123 网盘的 Token 或账号密码，蓝奏云优享和小飞机的账号密码，城通的 refresh_token。保存在 Termux 的 `~/.nfd/auths.json`（权限 600），解析和直链续期时传给 parser。接口和界面只返回「已填写」，不会把 Cookie、Token、密码读回来；密码类字段留空保存表示保持原值。仓库和安装包里不含任何账号。
 
 ### 解析与历史
@@ -163,8 +163,8 @@ nfd-termux token   # 把这个令牌填到 App「设置」页的高级设置里
 1. 粘贴分享链接（也可以粘贴整段分享文本，会自动提取链接和「提取码：xxxx」），回车或点「解析」。窗口获得焦点时，如果剪贴板里有分享链接且输入框为空，会自动填入（不会自动解析）。也可以把链接拖进窗口。
 2. 双击文件夹进入，用「上一级」或面包屑返回（已打开过的目录不会重新请求）；双击文件直接下载，或多选后点「下载所选」，「全部下载」下载当前目录的所有文件。目录有多页时底部会出现「加载更多」。
 3. 单文件分享会在目录解析失败后自动按文件解析；也可以用「直接下载」跳过列目录。
-4. 底部的「下载」页显示进度、速度和剩余时间。可以暂停、继续、重试、打开文件、在文件夹中显示或移除任务。
-5. 「设置」的「下载」页可以改下载目录（保存前会检查能否写入）、同时下载的任务数和每个任务的连接数；「网盘账号」页填写 Cookie、Token 或账号，保存在数据目录的 `auths.json`，与 Android 的项目相同。
+4. 左侧「下载」页显示进度、速度和剩余时间。可以暂停、继续、重试、打开文件、在文件夹中显示或移除任务。进行中的任务会在「下载」上显示数量标记。
+5. 「设置」的「下载位置与连接」页可以改下载目录（保存前会检查能否写入）、同时下载的任务数和每个任务的连接数；「网盘账号」页可为夸克、UC、123 使用网页登录（本机 WebView 打开官网，登录后点「保存登录」写入 Cookie 或 Token），也可以手动粘贴 Cookie、Token 或账号密码。登录信息保存在数据目录的 `auths.json`，与 Android 的项目相同。蓝奏云优享、小飞机和城通仍需手动填写。
 6. 「历史」列出解析过的链接及其结果、文件数、总大小和时间。双击或点「重新解析」回到「解析」页。记录保存在数据目录的 `history.json`。
 
 关闭窗口时未完成的任务会保存，下次打开自动继续。数据位置：
@@ -213,7 +213,7 @@ cd android
 
 `android/daemon` 模块编译 `termux/` 和 `shared/` 的源码并打成守护进程包，`:app` 构建时会把它和 `install.sh` 放进 APK 的 `assets/termux/`。
 
-没有配置签名时，release APK 使用调试密钥签名，可以安装测试，但不适合分发。正式签名通过环境变量提供：`NFD_KEYSTORE_FILE`、`NFD_KEYSTORE_PASSWORD`、`NFD_KEY_ALIAS`、`NFD_KEY_PASSWORD`。
+没有配置签名时，release APK 使用调试密钥签名，可以安装测试，但不适合分发。正式签名通过环境变量提供：`NFD_KEYSTORE_FILE`、`NFD_KEYSTORE_PASSWORD`、`NFD_KEY_ALIAS`、`NFD_KEY_PASSWORD`，以及可选的 `NFD_KEYSTORE_TYPE`（`PKCS12` 或 `JKS`）。从调试签名包升级到正式签名包时需要先卸载再安装。
 
 版本号：`versionName` 来自仓库根目录的 `VERSION`；`versionCode = (主×10000 + 次×100 + 修订) × 10 + ABI 序号`（universal 0、armeabi-v7a 1、arm64-v8a 2、x86 3、x86_64 4），同一版本的各 ABI 包可以同时上架。
 
@@ -240,7 +240,7 @@ CI（`.github/workflows/build.yml`）：
 人工发布一个正式版本：
 
 1. 在合并到 `main` 的 PR 里修改 `VERSION` 和 `desktop/pom.xml` 的 `<revision>`，例如都改为 `0.3.0`。
-2. （可选）在仓库 Settings → Secrets → Actions 中配置 Android 签名：`NFD_KEYSTORE_BASE64`（`base64 -w0 release.jks` 的结果）、`NFD_KEYSTORE_PASSWORD`、`NFD_KEY_ALIAS`、`NFD_KEY_PASSWORD`。不配置时 APK 为调试签名，Release 说明里应注明。
+2. Android 正式签名使用仓库 Secrets：`NFD_KEYSTORE_BASE64`（PKCS12 或 JKS 的 `base64 -w0` 结果）、`NFD_KEYSTORE_PASSWORD`、`NFD_KEY_ALIAS`、`NFD_KEY_PASSWORD`。同一仓库的 PR、push 和标签构建在 Secrets 可用时使用正式密钥签名，并校验证书 SHA-256；标签构建在密钥缺失或无法打开时会失败，而不会静默改用调试签名。Fork PR 拿不到 Secrets，仍回退为调试签名。从已发布的调试签名版本（如 v0.3.5 及更早）改装正式签名包时，需要先卸载再安装。
 3. 先打预发布标签验证：
 
    ```bash
@@ -262,14 +262,14 @@ CI（`.github/workflows/build.yml`）：
 
 ## 已知限制
 
-- **签名**：Windows 和 macOS 包都没有代码签名，macOS 也没有公证，首次打开需要手动放行（见上文）。Android 包在没有配置签名密钥时使用调试签名，不同构建机的调试签名不同，不能互相覆盖安装。
+- **签名**：Windows 和 macOS 包都没有代码签名，macOS 也没有公证，首次打开需要手动放行（见上文）。Android 包在配置了仓库签名 Secrets 时使用正式发布签名；未配置时使用调试签名，不同构建机的调试签名不同，不能互相覆盖安装，从调试签名升级到正式签名也需要先卸载再安装。
 - **Windows on Arm**：JavaFX 没有发布 win-aarch64 的本地库，所以没有原生 arm64 包。x64 包在 Windows 11 on Arm 上通过系统 x64 仿真运行，CI 会在 windows-11-arm 上做自检，但该任务不阻断构建。
 - **Android 依赖 Termux**：必须另装 Termux（F-Droid/GitHub 版），首次需要下载约 130MB 的 OpenJDK。Android 12+ 的后台进程限制（phantom process killer）和厂商省电策略可能结束 Termux 里的进程，长时间下载建议在系统设置中关闭 Termux 的电池优化；`nfd-termux start` 会自动申请 wake lock，被结束后任务会在下次启动时继续。
 - **Android ABI**：APK 按 arm64-v8a、armeabi-v7a、x86_64、x86 拆分，App 本身只有 Compose 的一个小本地库，ABI 主要影响包名和 versionCode。Termux 守护进程是纯 Java，跟随 Termux 自身的架构。
 - **CI 覆盖**：termux-docker 不是真机，CI 只验证 Termux 的 OpenJDK、安装脚本和守护进程 API；Termux 存储权限、`RUN_COMMAND` 授权和 App 界面需要在真机上确认。桌面端的界面在 Linux 上做过手工验证，Windows/macOS 只做了打包后的无界面自检。
 - **网盘侧**：能否解析取决于网盘本身和 parser 的支持情况；部分网盘限制同一直链的并发连接数，遇到失败可以在设置里把每任务连接数调低。
 - **登录信息**：Cookie、Token 和密码以明文 JSON 保存在本机（Android 在 Termux 私有目录，桌面端在用户数据目录），依靠文件权限保护，没有额外加密。
-- **下载位置选择器**：系统选择器只能映射到内部存储和已挂载存储卷的真实路径；云盘等文档提供方没有文件路径，会提示改为手动填写。
+- **下载位置选择器**：系统选择器会优先映射到内部存储和已挂载存储卷的真实路径。内置版在路径不可直接写入时，通过 SAF 授权把完成的文件保存到所选文件夹。云盘等没有本地路径且无法写入的文档提供方不能作为下载位置。
 - **Termux 镜像安装包**：国内镜像链接固定指向 0.118.3（versionCode 1002），Termux 发布新版后需要更新链接。
 
 ## 目录

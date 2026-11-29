@@ -1,5 +1,7 @@
 package cn.qaiu.nfd.android
 
+import android.net.Uri
+
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -83,6 +85,42 @@ class Prefs(context: Context) {
 
     fun regenerateToken(): String = newToken().also { token = it }
 
+    var downloadTreeUri: Uri?
+        get() = prefs.getString(KEY_DOWNLOAD_TREE, null)?.let(Uri::parse)
+        set(value) = prefs.edit {
+            if (value == null) remove(KEY_DOWNLOAD_TREE) else putString(KEY_DOWNLOAD_TREE, value.toString())
+        }
+
+    var downloadFolderPath: String
+        get() = prefs.getString(KEY_DOWNLOAD_PATH, "") ?: ""
+        set(value) = prefs.edit { putString(KEY_DOWNLOAD_PATH, value) }
+
+    var downloadViaSaf: Boolean
+        get() = prefs.getBoolean(KEY_DOWNLOAD_VIA_SAF, false)
+        set(value) = prefs.edit { putBoolean(KEY_DOWNLOAD_VIA_SAF, value) }
+
+    fun rememberDownloadFolder(uri: Uri?, path: String, viaSaf: Boolean) {
+        downloadTreeUri = uri
+        downloadFolderPath = path
+        downloadViaSaf = viaSaf
+    }
+
+    fun clearDownloadFolder() {
+        downloadTreeUri = null
+        downloadFolderPath = ""
+        downloadViaSaf = false
+    }
+
+    fun wasPublished(taskId: String): Boolean =
+        prefs.getStringSet(KEY_PUBLISHED, emptySet()).orEmpty().contains(taskId)
+
+    fun markPublished(taskId: String) {
+        val current = prefs.getStringSet(KEY_PUBLISHED, emptySet()).orEmpty()
+        if (taskId in current) return
+        val next = (current + taskId).toList().takeLast(200).toSet()
+        prefs.edit { putStringSet(KEY_PUBLISHED, next) }
+    }
+
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 17890
@@ -93,6 +131,10 @@ class Prefs(context: Context) {
         private const val KEY_LOCAL_TOKEN = "local_token"
         private const val KEY_LINK = "last_link"
         private const val KEY_CHINA_MIRROR = "china_mirror"
+        private const val KEY_DOWNLOAD_TREE = "download_tree_uri"
+        private const val KEY_DOWNLOAD_PATH = "download_folder_path"
+        private const val KEY_DOWNLOAD_VIA_SAF = "download_via_saf"
+        private const val KEY_PUBLISHED = "download_published_ids"
         private val CHINA_ZONES = setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Chungking", "Asia/Harbin", "Asia/Urumqi", "PRC")
 
         fun newToken(): String {

@@ -1,7 +1,9 @@
 package cn.qaiu.nfd.android
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.qaiu.nfd.android.daemon.AuthProvider
@@ -11,9 +13,12 @@ import cn.qaiu.nfd.android.daemon.Entry
 import cn.qaiu.nfd.android.daemon.Health
 import cn.qaiu.nfd.android.daemon.Listing
 import cn.qaiu.nfd.android.daemon.Task
+import cn.qaiu.nfd.android.daemon.TaskStatus
+import cn.qaiu.nfd.android.daemon.webLoginClient
 import cn.qaiu.nfd.android.history.HistoryItem
 import cn.qaiu.nfd.android.runtime.ParserService
 import cn.qaiu.nfd.android.termux.BootstrapService
+import cn.qaiu.nfd.android.termux.DownloadFolders
 import cn.qaiu.nfd.android.termux.TermuxBridge
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -58,9 +63,15 @@ data class UiState(
     val history: List<HistoryItem> = emptyList(),
     /** Null until loaded from the daemon, which is where login data lives. */
     val auths: List<AuthProvider>? = null,
+    /** User-facing download location, which may be a SAF folder rather than the daemon path. */
+    val downloadFolderDisplay: String? = null,
+    val downloadFolderSaf: Boolean = false,
 ) {
     val current: Level? get() = levels.lastOrNull()
     val activeTasks: Int get() = tasks.count { it.status.active }
+
+    fun downloadLocation(fallback: DaemonSettings? = settings): String =
+        downloadFolderDisplay?.takeIf { it.isNotBlank() } ?: fallback?.downloadDir.orEmpty()
 }
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -68,8 +79,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as NfdApp
     private val daemon = app.daemon
     private val mutable = MutableStateFlow(
-        UiState(link = app.prefs.lastLink, useChinaMirror = app.prefs.useChinaMirror, history = app.history.items()),
+        UiState(
+            link = app.prefs.lastLink,
+            useChinaMirror = app.prefs.useChinaMirror,
+            history = app.history.items(),
+            downloadFolderDisplay = app.prefs.downloadFolderPath.takeIf { it.isNotBlank() },
+            downloadFolderSaf = app.prefs.downloadViaSaf,
+        ),
     )
+    private val publishAttempted = mutableSetOf<String>()
+    private val publishFailedToast = mutableSetOf<String>()
     val state: StateFlow<UiState> = mutable.asStateFlow()
 
     /** Bumped on every new parse so late results from an older link are dropped. */
@@ -331,8 +350,104 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** [path] blank restores the default (Download/nfd once Termux has storage access). */
     fun setDownloadDir(path: String) = launchAction {
         val settings = daemon.setDownloadDir(path.trim())
-        mutable.update {
-            it.copy(settings = settings, message = if (path.isBlank()) "已恢复默认下载位置" else "新任务将保存到 ${settings.downloadDir}")
+        if (path.isBlank()) {
+            clearPickedFolder()
+            mutable.update {
+                it.copy(
+                    settings = settings,
+                    downloadFolderDisplay = settings.downloadDir,
+                    downloadFolderSaf = false,
+                    message = "已恢复默认下载位置",
+                )
+            }
+        } else {
+            app.prefs.rememberDownloadFolder(app.prefs.downloadTreeUri, settings.downloadDir, viaSaf = false)
+            mutable.update {
+                it.copy(
+                    settings = settings,
+                    downloadFolderDisplay = settings.downloadDir,
+                    downloadFolderSaf = false,
+                    message = "新任务将保存到 ${settings.downloadDir}",
+                )
+            }
+        }
+    }
+
+    fun resetDownloadFolder() = setDownloadDir("")
+
+    fun onDownloadFolderPicked(uri: Uri) = launchAction {
+        if (!DownloadFolders.persist(app, uri)) {
+            toast("无法授权访问该文件夹，请重新选择")
+            return@launchAction
+        }
+        @Suppress("DEPRECATION")
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        val path = DownloadFolders.pathFromTree(uri, root)
+        if (path != null) {
+            try {
+                val settings = daemon.setDownloadDir(path)
+                replacePickedFolder(uri)
+                app.prefs.rememberDownloadFolder(uri, settings.downloadDir, viaSaf = false)
+                mutable.update {
+                    it.copy(
+                        settings = settings,
+                        downloadFolderDisplay = settings.downloadDir,
+                        downloadFolderSaf = false,
+                        message = "新任务将保存到 ${settings.downloadDir}",
+                    )
+                }
+                return@launchAction
+            } catch (ex: DaemonException) {
+                if (!(BuildConfig.EMBEDDED_RUNTIME && (ex.message ?: "").startsWith("无法写入"))) {
+                    throw ex
+                }
+            }
+        }
+        if (BuildConfig.EMBEDDED_RUNTIME && DownloadFolders.canWrite(app, uri)) {
+            val settings = daemon.setDownloadDir("")
+            replacePickedFolder(uri)
+            val label = path ?: "已选择的文件夹"
+            app.prefs.rememberDownloadFolder(uri, label, viaSaf = true)
+            mutable.update {
+                it.copy(
+                    settings = settings,
+                    downloadFolderDisplay = label,
+                    downloadFolderSaf = true,
+                    message = "已选择 $label。受系统分区存储限制，文件会先下载到应用目录，完成后再保存到该文件夹。",
+                )
+            }
+        } else {
+            releaseIfUnused(uri)
+            toast(
+                if (path == null) "无法使用该位置：请选择手机内部存储中的文件夹"
+                else "无法写入该位置，请另选一个文件夹或恢复默认",
+            )
+        }
+    }
+
+    fun openDownloadFolder(): Intent? {
+        val tree = app.prefs.downloadTreeUri
+        if (tree != null) {
+            return DownloadFolders.openIntent(tree)
+        }
+        return null
+    }
+
+    private fun replacePickedFolder(uri: Uri) {
+        val previous = app.prefs.downloadTreeUri
+        if (previous != null && previous != uri) {
+            DownloadFolders.release(app, previous)
+        }
+    }
+
+    private fun clearPickedFolder() {
+        app.prefs.downloadTreeUri?.let { DownloadFolders.release(app, it) }
+        app.prefs.clearDownloadFolder()
+    }
+
+    private fun releaseIfUnused(uri: Uri) {
+        if (app.prefs.downloadTreeUri != uri) {
+            DownloadFolders.release(app, uri)
         }
     }
 
@@ -348,6 +463,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveAuth(type: String, fields: Map<String, String>) = launchAction {
         mutable.update { it.copy(auths = daemon.saveAuth(type, fields), message = "已保存登录信息") }
+    }
+
+    fun canSaveWebLogin(): Boolean = app.prefs.endpoint.localLoginEndpoint() != null
+
+    fun saveWebLogin(type: String, field: String, credential: String, onResult: (Boolean) -> Unit) {
+        val target = app.prefs.endpoint.localLoginEndpoint()
+        if (target == null) {
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val auths = webLoginClient(target).saveAuth(type, mapOf(field to credential))
+                mutable.update { it.copy(auths = auths, message = "已保存网页登录信息") }
+                onResult(true)
+            } catch (_: DaemonException) {
+                onResult(false)
+            }
+        }
     }
 
     fun clearAuth(type: String) = launchAction {
@@ -461,8 +595,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val tasks = daemon.tasks()
             mutable.update { it.copy(tasks = tasks) }
+            publishCompleted(tasks)
         } catch (ex: DaemonException) {
             if (ex.kind != DaemonException.Kind.REJECTED) checkConnection()
+        }
+    }
+
+    private suspend fun publishCompleted(tasks: List<Task>) {
+        if (!app.prefs.downloadViaSaf) return
+        val tree = app.prefs.downloadTreeUri ?: return
+        for (task in tasks) {
+            if (task.status != TaskStatus.COMPLETED || task.destination.isBlank()) continue
+            if (task.id in publishAttempted || app.prefs.wasPublished(task.id)) {
+                publishAttempted += task.id
+                continue
+            }
+            publishAttempted += task.id
+            try {
+                withContext(Dispatchers.IO) {
+                    DownloadFolders.copyIntoTree(app, tree, File(task.destination), task.fileName)
+                }
+                app.prefs.markPublished(task.id)
+                toast("已保存 ${task.fileName} 到所选文件夹")
+            } catch (ex: IOException) {
+                publishAttempted.remove(task.id)
+                if (publishFailedToast.add(task.id)) {
+                    toast("无法保存 ${task.fileName} 到所选文件夹，可使用「另存为」")
+                }
+            } catch (ex: SecurityException) {
+                publishAttempted.remove(task.id)
+                if (publishFailedToast.add(task.id)) {
+                    toast("所选文件夹的访问授权已失效，请在设置里重新选择")
+                }
+            }
         }
     }
 

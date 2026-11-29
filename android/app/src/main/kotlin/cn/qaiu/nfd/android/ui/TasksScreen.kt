@@ -51,10 +51,13 @@ fun TasksScreen(state: UiState, viewModel: MainViewModel) {
             TextButton(onClick = viewModel::pauseAll) { Text("全部暂停") }
             TextButton(onClick = viewModel::resumeAll) { Text("全部继续") }
             TextButton(onClick = viewModel::clearFinished) { Text("清除已完成") }
-            if (!BuildConfig.EMBEDDED_RUNTIME) {
+            val pickedFolder = viewModel.openDownloadFolder()
+            if (pickedFolder != null || !BuildConfig.EMBEDDED_RUNTIME) {
                 TextButton(onClick = {
                     try {
-                        context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(
+                            pickedFolder ?: Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
                     } catch (ex: ActivityNotFoundException) {
                         viewModel.toast("没有可以打开下载目录的应用")
                     }
@@ -62,9 +65,13 @@ fun TasksScreen(state: UiState, viewModel: MainViewModel) {
             }
         }
         state.settings?.let {
+            val location = state.downloadLocation(it).ifBlank { it.downloadDir }
             Text(
-                "保存到：${it.downloadDir}" + if (it.downloadDirShared || BuildConfig.EMBEDDED_RUNTIME) ""
-                else "（Termux 私有目录，运行 termux-setup-storage 后改为 Download/nfd）",
+                "保存到：$location" + when {
+                    state.downloadFolderSaf -> "（完成后自动保存）"
+                    it.downloadDirShared || BuildConfig.EMBEDDED_RUNTIME -> ""
+                    else -> "（Termux 私有目录，运行 termux-setup-storage 后改为 Download/nfd）"
+                },
                 modifier = Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -128,6 +135,18 @@ private fun TaskCard(task: Task, viewModel: MainViewModel, onRemove: () -> Unit,
                         TextButton(onClick = onExport) { Text("另存为") }
                 }
                 TextButton(onClick = onRemove) { Text("移除") }
+            }
+            val engine = when (task.downloadEngine) {
+                "aria2" -> "aria2c"
+                "java" -> "Java 下载器"
+                else -> ""
+            }
+            if (engine.isNotEmpty()) {
+                val detail = if (task.status == TaskStatus.RUNNING) {
+                    val range = if (task.resumable) "支持分段" else "单连接模式"
+                    "$engine · ${task.activeConnections} 个活动连接 · $range"
+                } else engine
+                Text(detail, style = MaterialTheme.typography.bodySmall)
             }
             if (task.message.isNotBlank()) {
                 Text(
