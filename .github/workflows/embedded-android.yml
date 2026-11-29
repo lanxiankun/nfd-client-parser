@@ -75,6 +75,7 @@ jobs:
           NFD_REQUIRE_SIGNING: ${{ inputs.require_signing && '1' || '' }}
         run: |
           result="$(.github/scripts/android-release-signing.sh)"
+          result="${result##*$'\n'}"
           case "$result" in
             debug)
               echo "::notice::No NFD_KEYSTORE_BASE64 secret: APKs are signed with the debug key (fine for testing, not for distribution)."

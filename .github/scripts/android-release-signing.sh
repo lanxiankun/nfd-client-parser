@@ -64,7 +64,7 @@ if sign_probe KEY_PASSWORD; then
   :
 elif sign_probe KEYSTORE_PASSWORD; then
   KEY_PASSWORD="$KEYSTORE_PASSWORD"
-  echo "The signing key unlocks with the keystore password."
+  echo "::notice::The signing key unlocks with the keystore password." >&2
 else
   die "The Android release key could not be unlocked for signing. Check NFD_KEY_ALIAS and NFD_KEY_PASSWORD."
 fi
