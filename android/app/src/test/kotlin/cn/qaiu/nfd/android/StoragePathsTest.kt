@@ -32,5 +32,6 @@ class StoragePathsTest {
         assertEquals("a (2).zip", StoragePaths.uniqueDisplayName(setOf("a.zip", "a (1).zip"), "a.zip"))
         assertEquals("notes (1)", StoragePaths.uniqueDisplayName(setOf("notes"), "notes"))
         assertEquals("file", StoragePaths.uniqueDisplayName(emptySet(), ""))
+        assertEquals("file (1)", StoragePaths.uniqueDisplayName(setOf("file"), ""))
     }
 }
