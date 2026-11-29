@@ -225,8 +225,18 @@ private fun StatusCard(state: UiState, viewModel: MainViewModel) {
                     Text("$runtime ${h.version}", fontWeight = FontWeight.Bold)
                     Text("parser ${h.parserVersion} · ${h.java}", style = MaterialTheme.typography.bodySmall)
                     val settings = state.settings
-                    Text("下载目录：${settings?.downloadDir ?: h.downloadDir}", style = MaterialTheme.typography.bodySmall)
-                    if (!BuildConfig.EMBEDDED_RUNTIME && !h.downloadDirShared && settings?.downloadDirCustom != true) {
+                    Text(
+                        "下载目录：${state.downloadLocation(settings).ifBlank { settings?.downloadDir ?: h.downloadDir }}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (state.downloadFolderSaf) {
+                        Text(
+                            "完成后会自动保存到所选文件夹。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!BuildConfig.EMBEDDED_RUNTIME && !h.downloadDirShared && settings?.downloadDirCustom != true && !state.downloadFolderSaf) {
                         Text(
                             "文件保存在 Termux 私有目录。在 Termux 中运行 termux-setup-storage 并重启守护进程后，会改存到 Download/nfd。",
                             style = MaterialTheme.typography.bodySmall,
@@ -286,49 +296,61 @@ private fun DownloadSettings(state: UiState, viewModel: MainViewModel, pickFolde
     val settings = state.settings ?: return
     var concurrent by remember(settings) { mutableFloatStateOf(settings.maxConcurrent.toFloat()) }
     var connections by remember(settings) { mutableFloatStateOf(settings.connections.toFloat()) }
-    var path by remember(settings.downloadDir) { mutableStateOf(settings.downloadDir) }
+    val display = state.downloadLocation(settings).ifBlank { settings.downloadDir }
+    val custom = settings.downloadDirCustom || state.downloadFolderSaf
+    var path by remember(display) { mutableStateOf(display) }
+    var showManual by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Step("下载设置", done = null) {
         Text("下载位置", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
         Text(
-            settings.downloadDir + if (settings.downloadDirCustom) "" else "（默认）",
+            display + if (custom) "" else "（默认）",
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedTextField(
-            path,
-            { path = it },
-            label = { Text("保存到（完整路径）") },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = pickFolder) { Text("选择文件夹") }
+            if (custom) {
+                TextButton(onClick = {
+                    focus.clearFocus()
+                    viewModel.resetDownloadFolder()
+                }) { Text("恢复默认") }
+            }
+        }
+        Text(
+            if (BuildConfig.EMBEDDED_RUNTIME) {
+                if (state.downloadFolderSaf) {
+                    "默认位置是应用目录。所选公共目录受系统分区存储限制时，文件会先下载到应用目录，完成后再自动保存到该文件夹。也可使用「另存为」。"
+                } else {
+                    "请用「选择文件夹」挑选保存位置，系统会记住对该目录的访问授权。新位置只影响之后添加的任务。下载完成后仍可使用「另存为」。"
+                }
+            } else {
+                "请用「选择文件夹」挑选内部存储中的目录（如 Download、Movies）。默认：${settings.defaultDownloadDir}。" +
+                    "请先在 Termux 中运行 termux-setup-storage 并授权。新位置只影响之后添加的任务。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { showManual = !showManual }) {
+            Text(if (showManual) "收起手动填写" else "手动填写路径")
+        }
+        if (showManual) {
+            OutlinedTextField(
+                path,
+                { path = it },
+                label = { Text("保存到（完整路径）") },
+                singleLine = false,
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Button(onClick = {
                 focus.clearFocus()
                 viewModel.setDownloadDir(path)
             }, enabled = path.isNotBlank() && path.trim() != settings.downloadDir) {
                 Text("应用")
             }
-            if (!BuildConfig.EMBEDDED_RUNTIME) {
-                OutlinedButton(onClick = pickFolder) { Text("选择文件夹") }
-            }
-            if (settings.downloadDirCustom) {
-                TextButton(onClick = {
-                    focus.clearFocus()
-                    viewModel.setDownloadDir("")
-                }) { Text("恢复默认") }
-            }
         }
-        Text(
-            if (BuildConfig.EMBEDDED_RUNTIME) {
-                "新任务可保存到应用可写的目录。下载完成后可在「下载」页选择「另存为」导出文件。"
-            } else {
-                "默认：${settings.defaultDownloadDir}。请在 Termux 中运行 termux-setup-storage 授权后选择内部存储目录。" +
-                    "新位置只影响之后添加的任务。"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         HorizontalDivider()
         Text("同时下载 ${concurrent.roundToInt()} 个任务", style = MaterialTheme.typography.bodySmall)
         Slider(value = concurrent, onValueChange = { concurrent = it }, valueRange = 1f..5f, steps = 3)

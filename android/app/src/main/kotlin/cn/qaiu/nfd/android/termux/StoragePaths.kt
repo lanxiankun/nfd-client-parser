@@ -25,4 +25,18 @@ object StoragePaths {
         }
         return if (relative.isEmpty()) root else "$root/$relative"
     }
+
+    /** Appends " (n)" before the extension when [fileName] already exists in [existing]. */
+    fun uniqueDisplayName(existing: Set<String>, fileName: String): String {
+        if (fileName.isNotEmpty() && fileName !in existing) return fileName
+        val dot = fileName.lastIndexOf('.')
+        val stem = if (dot > 0) fileName.substring(0, dot) else fileName.ifEmpty { "file" }
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var n = 1
+        while (true) {
+            val candidate = "$stem ($n)$ext"
+            if (candidate !in existing) return candidate
+            n++
+        }
+    }
 }

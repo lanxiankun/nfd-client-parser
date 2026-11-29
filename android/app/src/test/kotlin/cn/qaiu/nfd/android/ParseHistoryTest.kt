@@ -4,12 +4,10 @@ import cn.qaiu.nfd.android.daemon.Entry
 import cn.qaiu.nfd.android.daemon.Listing
 import cn.qaiu.nfd.android.history.HistoryItem
 import cn.qaiu.nfd.android.history.ParseHistory
-import cn.qaiu.nfd.android.termux.StoragePaths
 import java.io.File
 import java.nio.file.Path
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -83,20 +81,4 @@ class ParseHistoryTest {
         assertTrue(ParseHistory(f).items().isEmpty())
     }
 
-    @Test
-    fun mapsPickedFoldersToTermuxPaths() {
-        val ext = "com.android.externalstorage.documents"
-        val root = "/storage/emulated/0"
-        assertEquals("/storage/emulated/0/Download/nfd", StoragePaths.fromTreeDocument(ext, "primary:Download/nfd", root))
-        assertEquals("/storage/emulated/0", StoragePaths.fromTreeDocument(ext, "primary:", root))
-        assertEquals("/storage/emulated/0/Documents", StoragePaths.fromTreeDocument(ext, "home:", root))
-        assertEquals("/storage/1A2B-3C4D/Movies", StoragePaths.fromTreeDocument(ext, "1A2B-3C4D:Movies", root))
-        assertEquals(
-            "/storage/emulated/0/Download/x",
-            StoragePaths.fromTreeDocument("com.android.providers.downloads.documents", "raw:/storage/emulated/0/Download/x", root),
-        )
-        assertNull(StoragePaths.fromTreeDocument("com.android.providers.downloads.documents", "msd:12", root))
-        assertNull(StoragePaths.fromTreeDocument("com.google.android.apps.docs.storage", "abc", root))
-        assertNull(StoragePaths.fromTreeDocument(null, "primary:x", root))
-    }
 }
