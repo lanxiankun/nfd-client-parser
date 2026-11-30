@@ -24,6 +24,14 @@ on:
       - '.github/workflows/embedded-android.yml'
       - '.github/scripts/android-release-signing.sh'
       - '.github/scripts/android-verify-apk-cert.sh'
+      - '!**/docs/**'
+      - '!**/doc/**'
+      - '!**/*.md'
+      - '!**/*.markdown'
+      - '!**/*.mdx'
+      - '!**/*.rst'
+      - '!**/*.adoc'
+      - '!**/*.asciidoc'
   workflow_dispatch:
     inputs:
       live:
