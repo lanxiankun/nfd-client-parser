@@ -25,6 +25,8 @@ Android 的 `versionName` 来自项目版本。拆分包的 `versionCode` 计算
 | [Embedded Android runtime](../.github/workflows/embedded-android.yml) 的相关 PR 或手动构建 | `embedded-android-arm64-v8a`、`embedded-android-x86_64`、`embedded-android-source` |
 | 匹配版本的标签构建 | 合并上述发布产物，生成 `SHA256SUMS.txt`，上传 GitHub Release |
 
+仅改动 `docs/`、`doc/` 或 Markdown、MDX、reStructuredText、AsciiDoc 文档时，PR 和主分支 push 会跳过应用构建。同一次提交含有应触发构建的文件时照常运行。标签发布和手动构建始终可用。
+
 先推送 `vX.Y.Z-rc.1` 验证构建并检查预发布草稿。验证通过后推送 `vX.Y.Z`，CI 通过后发布正式版本。可在 [GitHub Releases](https://github.com/qaiu/nfd-client-parser/releases) 核对附件和校验文件。
 
 需要重跑一个现有标签时，可在 build 的 **Run workflow** 填写 `release_tag`。工作流会比对标签和当前分支的应用源文件。如果该 Release 已存在，发布步骤会覆盖同名附件。

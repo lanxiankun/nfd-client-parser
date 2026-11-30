@@ -1,13 +1,31 @@
 name: build
 
-# PRs and pushes build every package and upload it as an Actions artifact.
+# PRs and pushes with non-documentation changes build and upload packages.
 # A tag vX.Y.Z (matching VERSION) also publishes those files to a GitHub Release;
 # vX.Y.Z-anything (for example v0.2.0-rc.1) creates a draft prerelease instead.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - '**/docs/**'
+      - '**/doc/**'
+      - '**/*.md'
+      - '**/*.markdown'
+      - '**/*.mdx'
+      - '**/*.rst'
+      - '**/*.adoc'
+      - '**/*.asciidoc'
   pull_request:
+    paths-ignore:
+      - '**/docs/**'
+      - '**/doc/**'
+      - '**/*.md'
+      - '**/*.markdown'
+      - '**/*.mdx'
+      - '**/*.rst'
+      - '**/*.adoc'
+      - '**/*.asciidoc'
   workflow_dispatch:
     inputs:
       release_tag:
