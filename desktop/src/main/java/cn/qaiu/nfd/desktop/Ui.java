@@ -2,23 +2,27 @@ package cn.qaiu.nfd.desktop;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 final class Ui {
+
+    static final String STYLESHEET = Ui.class.getResource("/app.css").toExternalForm();
 
     private Ui() {
     }
 
-    static final javafx.scene.control.ButtonType OK =
-            new javafx.scene.control.ButtonType("确定", javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-    static final javafx.scene.control.ButtonType CANCEL =
-            new javafx.scene.control.ButtonType("取消", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+    static final ButtonType OK = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+    static final ButtonType CANCEL = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
 
     static Button button(String text, String tooltip, Runnable action) {
         Button button = new Button(text);
@@ -32,6 +36,13 @@ final class Ui {
     static Button accent(Button button) {
         button.getStyleClass().add("accent");
         return button;
+    }
+
+    static Alert confirmation(Window owner, String text, ButtonType... buttons) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, text, buttons);
+        alert.initOwner(owner);
+        alert.getDialogPane().getStylesheets().add(STYLESHEET);
+        return alert;
     }
 
     static Label label(String text, String... styles) {

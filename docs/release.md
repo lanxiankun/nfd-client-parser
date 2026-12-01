@@ -27,6 +27,8 @@ Android 的 `versionName` 来自项目版本。拆分包的 `versionCode` 计算
 
 仅改动 `docs/`、`doc/` 或 Markdown、MDX、reStructuredText、AsciiDoc 文档时，PR 和主分支 push 会跳过应用构建。同一次提交含有应触发构建的文件时照常运行。标签发布和手动构建始终可用。
 
+桌面构建默认随包保留中英文 Java 区域格式。需要完整的多语言区域格式时，用 `desktop/scripts/package.sh --full-locales` 打包。
+
 先推送 `vX.Y.Z-rc.1` 验证构建并检查预发布草稿。验证通过后推送 `vX.Y.Z`，CI 通过后发布正式版本。可在 [GitHub Releases](https://github.com/qaiu/nfd-client-parser/releases) 核对附件和校验文件。
 
 需要重跑一个现有标签时，可在 build 的 **Run workflow** 填写 `release_tag`。工作流会比对标签和当前分支的应用源文件。如果该 Release 已存在，发布步骤会覆盖同名附件。

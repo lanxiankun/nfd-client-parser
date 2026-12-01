@@ -1,6 +1,6 @@
 # Logo 来源
 
-[客户端 Logo](nfd-client-logo.png) 基于 netdisk-fast-download 网页使用的原图。保留原来的紫色云朵、放大镜、下载文件夹和文字，在底部增加带显示器图标的「客户端」徽标。 [上游原图](https://github.com/qaiu/netdisk-fast-download/blob/5cec707d76ac908eb8bd54b6b21d06e91a6f85ca/web-front/public/images/logo01.png)
+[客户端 Logo](nfd-client-logo.png) 基于 netdisk-fast-download 网页使用的原图。云朵、放大镜、下载文件夹和文字沿用原来的紫色设计。底部徽标并排显示 Windows、macOS 和 Android 图标。[上游原图](https://github.com/qaiu/netdisk-fast-download/blob/5cec707d76ac908eb8bd54b6b21d06e91a6f85ca/web-front/public/images/logo01.png)
 
 MIT License
 

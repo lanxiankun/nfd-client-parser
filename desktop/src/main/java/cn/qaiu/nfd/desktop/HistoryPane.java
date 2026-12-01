@@ -108,8 +108,7 @@ final class HistoryPane extends VBox {
             if (items.isEmpty()) {
                 return;
             }
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "只删除本机的记录，不影响已下载的文件和下载任务。", Ui.OK, Ui.CANCEL);
-            confirm.initOwner(getScene().getWindow());
+            Alert confirm = Ui.confirmation(getScene().getWindow(), "只删除本机的记录，不影响已下载的文件和下载任务。", Ui.OK, Ui.CANCEL);
             confirm.setHeaderText("清空解析历史？");
             if (confirm.showAndWait().orElse(Ui.CANCEL) != Ui.OK) {
                 return;

@@ -4,6 +4,8 @@
 
 <h1 align="center">NFD Client</h1>
 
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p align="center">在自己的设备上解析网盘分享链接，浏览目录并下载文件。</p>
 
 <p align="center">

@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      parser: ${{ steps.v.outputs.parser }}
       tag: ${{ steps.v.outputs.tag }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
@@ -61,7 +62,12 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must be X.Y.Z, got '$version'"; exit 1; }
           grep -q "<revision>$version</revision>" desktop/pom.xml \
             || { echo "::error::desktop/pom.xml <revision> differs from VERSION ($version)"; exit 1; }
+          parser="$(sed -n 's/^parser = "\(.*\)"$/\1/p' android/gradle/libs.versions.toml)"
+          [[ "$parser" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error:: invalid Android parser version"; exit 1; }
+          grep -Fq "<parser.version>$parser</parser.version>" desktop/pom.xml \
+            || { echo "::error::Desktop and Android parser versions differ"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "parser=$parser" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
           elif [ -n "$REQUESTED_TAG" ]; then
@@ -85,6 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      PARSER_VERSION: ${{ needs.version.outputs.parser }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -148,6 +155,8 @@ jobs:
               || { echo "::error::$apk lacks the daemon bundle"; exit 1; }
             listing="$(tar -tzf bundle.tgz)"
             grep -qx 'nfd-termux/bin/nfd-termux' <<<"$listing" || { echo "::error::$apk has a broken daemon bundle"; exit 1; }
+            grep -Fxq "nfd-termux/lib/parser-$PARSER_VERSION.jar" <<<"$listing" \
+              || { echo "::error::$apk lacks parser $PARSER_VERSION"; exit 1; }
           done
           arm64="$(unzip -l "dist/nfd-android-$VERSION-arm64-v8a.apk")"
           grep -q 'lib/arm64-v8a/' <<<"$arm64" || { echo "::error::arm64 APK has no arm64 libs"; exit 1; }
@@ -177,7 +186,7 @@ jobs:
           if-no-files-found: ignore
 
   termux:
-    needs: android
+    needs: [version, android]
     strategy:
       fail-fast: false
       matrix:
@@ -188,6 +197,8 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     name: termux (${{ matrix.arch }})
+    env:
+      NFD_PARSER_VERSION: ${{ needs.version.outputs.parser }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -200,13 +211,13 @@ jobs:
           chmod -R a+rX ci
           bundle="$(cd ci && ls nfd-termux-daemon-*.tar.gz)"
           docker run --rm -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
-            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle"
+            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" "$NFD_PARSER_VERSION"
       - name: Live parse from Termux (network dependent, informational)
         continue-on-error: true
         run: |
           bundle="$(cd ci && ls nfd-termux-daemon-*.tar.gz)"
           docker run --rm -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
-            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" --online
+            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" "$NFD_PARSER_VERSION" --online
 
   desktop:
     needs: version
@@ -301,6 +312,7 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
       PRERELEASE: ${{ needs.version.outputs.prerelease }}
+      PARSER_VERSION: ${{ needs.version.outputs.parser }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -326,16 +338,15 @@ jobs:
               exit 1
             fi
           fi
-          cat > ../notes.md <<EOF
-          NFD Client $VERSION（parser 10.2.6）。安装说明与架构对照见 README。
-
-          - Android 内置版与 Termux 版均可在设置里用系统「选择文件夹」挑选下载位置，校验可写，并保留「恢复默认」。内置版会记住对该目录的访问授权；若系统分区存储不允许直接写入，文件会先下到应用目录，完成后再保存到所选文件夹。
-          - 桌面端使用左侧导航（解析 / 下载 / 历史，设置固定在底部）。夸克、UC、123 支持网页登录（伪装桌面 Chrome），也可继续手动填写。
-          - Android 内置版：选择 `nfd-android-embedded-$VERSION-arm64-v8a.apk` 或 `x86_64`。打开 App 自动运行内置解析器，支持 aria2c 多连接下载、UC/夸克/123 网盘网页登录和蓝奏目录重新解析。打开「设置 → 查看运行日志」可查看解析、分段、下载引擎和回退信息。
-          - Android Termux 版：选择 `nfd-android-$VERSION-<abi>.apk`，不确定就选 `universal`。首次使用按 App 提示安装守护进程。
-          - 内置运行时对应源码：`nfd-android-runtime-source.tar`。
-          - Termux 守护进程：`nfd-termux-daemon-$VERSION.tar.gz`（App 内已内置，单独下载仅用于手动安装）。
-          - 桌面：`NFDClient-$VERSION-<os>-<arch>`，自带 Java 运行时，无需另装 Java。macOS 包未签名，Windows 包未签名。Windows on Arm 请使用 windows-x64 包（系统以 x64 仿真运行）。
+          printf 'NFD Client %s · 解析器 %s（Maven Central）供桌面端、Android 内置版和 Termux 版使用。\n\n' "$VERSION" "$PARSER_VERSION" > ../notes.md
+          sed "s/@VERSION@/$VERSION/g" >> ../notes.md <<'EOF'
+          - 桌面端启动时按屏幕工作区调整窗口大小，保留系统标题栏和窗体按钮。
+          - 桌面端使用 AtlantaFX 控件主题。「设置 → 外观」可即时切换浅色和深色，并保存选择。
+          - 精简桌面端内置 Java 运行时，默认保留中英文区域数据，同时保留网盘网页登录。
+          - README 更新项目标识，并提供中英文版本。
+          - Android 内置版请选择 `nfd-android-embedded-@VERSION@-arm64-v8a.apk` 或 `x86_64`。Termux 版请选择对应 ABI 或 `universal`。
+          - 内置运行时对应源码见 `nfd-android-runtime-source.tar`。Termux 手动安装使用 `nfd-termux-daemon-@VERSION@.tar.gz`。
+          - 桌面包自带 Java 运行时。macOS 和 Windows 包未签名。Windows on Arm 请使用 Windows x64 包。
           - 校验：`SHA256SUMS.txt`。
           EOF
           if [ "$signing" = release ]; then

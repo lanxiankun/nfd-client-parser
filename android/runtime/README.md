@@ -1,6 +1,6 @@
 # Android 内置解析版
 
-内置版适用于 Android 8.0 及以上的 ARM64 或 x86_64 设备。打开 APK 后，应用会在本机启动裁剪后的 Android OpenJDK 21 和解析服务，并复用 `cn.qaiu:parser:10.2.6`。[Termux 版](../../docs/termux.md) 可用于 32 位设备及已有 Termux 下载任务。
+内置版适用于 Android 8.0 及以上的 ARM64 或 x86_64 设备。打开 APK 后，应用会在本机启动裁剪后的 Android OpenJDK 21 和解析服务。`cn.qaiu:parser` 版本见 [Gradle 版本目录](../gradle/libs.versions.toml)。[Termux 版](../../docs/termux.md) 可用于 32 位设备及已有 Termux 下载任务。
 
 内置版的下载任务和网盘登录数据默认保存在应用自己的目录。设置里可用系统「选择文件夹」挑选保存位置；若系统分区存储不允许直接写入该目录，文件会先下到应用目录，完成后再自动保存到所选文件夹。也可以在「下载」页用「另存为」导出。「恢复默认」回到应用目录。历史记录仍使用原有应用数据。内置版与 Termux 版使用同一应用 ID，切换时需要安装签名一致的包。各自的守护进程数据留在原有存储位置。
 
@@ -23,7 +23,8 @@ export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
 android/runtime/build.sh "$abi" "$runtime"
 (cd android && ./gradlew -PembeddedAbi="$abi" -PembeddedRuntimeDir="$runtime" \
   :core:test :daemon:test :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease)
-android/runtime/verify-apk.py "android/app/build/outputs/apk/release/app-$abi-release.apk" "$abi" 10.2.6
+parser="$(sed -n 's/^parser = "\(.*\)"$/\1/p' android/gradle/libs.versions.toml)"
+android/runtime/verify-apk.py "android/app/build/outputs/apk/release/app-$abi-release.apk" "$abi" "$parser"
 ```
 
 JRE 使用 XZ 压缩，首次启动时解压到应用目录。体积检查以 100,000,000 字节为上限，计入 APK、首次启动解压的运行时和守护进程、提取的原生库以及 DEX 预留。打包检查也验证 APK 和 JRE 中每个 ELF 的 16 KiB 对齐。实际系统编译缓存和文件系统占用由具体设备决定。

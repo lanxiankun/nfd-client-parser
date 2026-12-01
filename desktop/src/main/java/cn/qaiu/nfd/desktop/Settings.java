@@ -1,11 +1,37 @@
 package cn.qaiu.nfd.desktop;
 
+import atlantafx.base.theme.PrimerDark;
+import atlantafx.base.theme.PrimerLight;
+import javafx.application.Application;
+
 import java.nio.file.Path;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 /** User settings in {@link Preferences} (registry on Windows, plist on macOS, ~/.java on Linux). */
 final class Settings {
+
+    enum Appearance {
+        LIGHT("浅色", new PrimerLight().getUserAgentStylesheet()),
+        DARK("深色", new PrimerDark().getUserAgentStylesheet());
+
+        private final String label;
+        private final String stylesheet;
+
+        Appearance(String label, String stylesheet) {
+            this.label = label;
+            this.stylesheet = stylesheet;
+        }
+
+        void apply() {
+            Application.setUserAgentStylesheet(stylesheet);
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     private final Preferences prefs;
 
@@ -49,8 +75,17 @@ final class Settings {
         prefs.put("lastLink", link == null ? "" : link);
     }
 
+    Appearance appearance() {
+        return "dark".equals(prefs.get("appearance", "")) ? Appearance.DARK : Appearance.LIGHT;
+    }
+
+    void appearance(Appearance appearance) {
+        prefs.put("appearance", appearance == Appearance.DARK ? "dark" : "light");
+        flush();
+    }
+
     double[] window() {
-        return new double[] {prefs.getDouble("width", 1180), prefs.getDouble("height", 720)};
+        return new double[] {prefs.getDouble("width", Double.NaN), prefs.getDouble("height", Double.NaN)};
     }
 
     void window(double width, double height) {
