@@ -210,14 +210,14 @@ jobs:
           cp termux/ci/termux-smoke.sh ci/
           chmod -R a+rX ci
           bundle="$(cd ci && ls nfd-termux-daemon-*.tar.gz)"
-          docker run --rm -e NFD_PARSER_VERSION -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
-            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle"
+          docker run --rm -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
+            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" "$NFD_PARSER_VERSION"
       - name: Live parse from Termux (network dependent, informational)
         continue-on-error: true
         run: |
           bundle="$(cd ci && ls nfd-termux-daemon-*.tar.gz)"
-          docker run --rm -e NFD_PARSER_VERSION -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
-            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" --online
+          docker run --rm -v "$PWD/ci:/mnt/ci:ro" "termux/termux-docker:${{ matrix.arch }}" \
+            bash /mnt/ci/termux-smoke.sh "/mnt/ci/$bundle" "$NFD_PARSER_VERSION" --online
 
   desktop:
     needs: version

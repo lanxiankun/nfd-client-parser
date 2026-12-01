@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Runs inside termux/termux-docker: installs Termux's default OpenJDK from the Termux
 # repositories, installs the daemon bundle exactly like a user would, and exercises it.
-#   NFD_PARSER_VERSION=10.x.y termux-smoke.sh /path/to/nfd-termux-daemon-X.Y.Z.tar.gz [--online]
+#   termux-smoke.sh /path/to/nfd-termux-daemon-X.Y.Z.tar.gz <parser-version> [--online]
 set -euo pipefail
 
 bundle="$1"
-online="${2:-}"
-parser="${NFD_PARSER_VERSION:?Set NFD_PARSER_VERSION from the Android version catalog}"
+parser="${2:?Pass the parser version from the Android version catalog}"
+shift 2
 token="ci-smoke-token-0123456789"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -29,7 +29,7 @@ command -v nfd-termux
 
 step "nfd-termux version / self-test"
 nfd-termux version
-nfd-termux self-test $online
+nfd-termux self-test "$@"
 
 step "daemon API"
 nfd-termux start
