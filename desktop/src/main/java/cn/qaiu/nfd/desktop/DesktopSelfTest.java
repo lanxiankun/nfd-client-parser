@@ -13,7 +13,11 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 
@@ -30,6 +34,7 @@ final class DesktopSelfTest {
                 || Class.forName("javafx.scene.control.Button") != null);
         test.check("JavaFX WebView", () -> ModuleLayer.boot().findModule("javafx.web").isPresent()
                 || Class.forName("javafx.scene.web.WebView") != null);
+        test.check("Chinese and English locale data", DesktopSelfTest::localeData);
         test.runtimeChecks();
         test.check("download engine (local HTTP)", DesktopSelfTest::localDownload);
         test.check("data directory " + AppPaths.dataDir(), () -> {
@@ -40,6 +45,14 @@ final class DesktopSelfTest {
             test.onlineCheck();
         }
         return test.finish();
+    }
+
+    private static boolean localeData() {
+        LocalDate date = LocalDate.of(2026, 1, 2);
+        DateTimeFormatter format = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG);
+        return date.format(format.withLocale(Locale.SIMPLIFIED_CHINESE)).equals("2026年1月2日")
+                && date.format(format.withLocale(Locale.TRADITIONAL_CHINESE)).equals("2026年1月2日")
+                && date.format(format.withLocale(Locale.US)).equals("January 2, 2026");
     }
 
     private static String javafxVersion() {

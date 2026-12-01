@@ -13,6 +13,7 @@ import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
@@ -25,7 +26,9 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import java.util.List;
@@ -65,6 +68,7 @@ public final class DesktopApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        settings.appearance().apply();
         status = new Ui.StatusBar("v" + Main.version() + "  ·  parser " + ParserRuntime.parserVersion());
         browse = new BrowsePane(io, this::enqueue, settings::downloadDir, status, history);
         tasks = new TasksPane(manager, settings::downloadDir, status);
@@ -103,16 +107,15 @@ public final class DesktopApp extends Application {
                 .filter(installedFonts::contains)
                 .findFirst()
                 .ifPresent(family -> root.setStyle("-fx-font-family: \"" + family + "\";"));
-        double[] size = settings.window();
-        Scene scene = new Scene(root, size[0], size[1]);
-        scene.getStylesheets().add(DesktopApp.class.getResource("/app.css").toExternalForm());
+        Scene scene = new Scene(root);
+        scene.getStylesheets().add(Ui.STYLESHEET);
         installShortcuts(scene);
         installDragAndDrop(scene);
 
+        stage.initStyle(StageStyle.DECORATED);
         stage.setTitle("NFD 网盘直链");
-        stage.setMinWidth(860);
-        stage.setMinHeight(560);
         stage.setScene(scene);
+        placeWindow(stage, Screen.getPrimary().getVisualBounds(), settings.window());
         stage.focusedProperty().addListener((observable, was, focused) -> {
             if (focused) {
                 prefillFromClipboard();
@@ -123,7 +126,9 @@ public final class DesktopApp extends Application {
                 event.consume();
                 return;
             }
-            settings.window(stage.getWidth(), stage.getHeight());
+            if (!stage.isMaximized() && !stage.isIconified()) {
+                settings.window(stage.getWidth(), stage.getHeight());
+            }
             settings.lastLink(browse.linkText());
         });
         stage.show();
@@ -146,6 +151,25 @@ public final class DesktopApp extends Application {
         }));
         ticker.setCycleCount(Timeline.INDEFINITE);
         ticker.play();
+    }
+
+    private static void placeWindow(Stage stage, Rectangle2D workArea, double[] savedSize) {
+        // Stage dimensions include the native frame. Scene dimensions leave it outside the budget.
+        double minWidth = Math.min(720, workArea.getWidth());
+        double minHeight = Math.min(440, workArea.getHeight());
+        double width = windowDimension(savedSize[0], 1080, minWidth, workArea.getWidth());
+        double height = windowDimension(savedSize[1], 680, minHeight, workArea.getHeight());
+        stage.setMinWidth(minWidth);
+        stage.setMinHeight(minHeight);
+        stage.setWidth(width);
+        stage.setHeight(height);
+        stage.setX(workArea.getMinX() + (workArea.getWidth() - width) / 2);
+        stage.setY(workArea.getMinY() + (workArea.getHeight() - height) / 2);
+    }
+
+    private static double windowDimension(double saved, double fallback, double min, double available) {
+        double preferred = Double.isFinite(saved) && saved > 0 ? saved : fallback;
+        return Math.max(min, Math.min(preferred, available - 24));
     }
 
     private LinkRefresher refresher() {
@@ -229,9 +253,8 @@ public final class DesktopApp extends Application {
         if (active == 0) {
             return true;
         }
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+        Alert alert = Ui.confirmation(stage,
                 "还有 " + active + " 个下载未完成。退出后进度会保留，下次打开时自动继续。", Ui.OK, Ui.CANCEL);
-        alert.initOwner(stage);
         alert.setTitle("退出");
         alert.setHeaderText("确定退出？");
         return alert.showAndWait().orElse(Ui.CANCEL) == Ui.OK;

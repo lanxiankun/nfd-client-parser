@@ -9,6 +9,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
@@ -24,6 +25,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -54,7 +56,7 @@ final class BrowsePane extends VBox {
     private final Button directButton;
     private final ProgressIndicator busy = new ProgressIndicator();
     private final Label panLabel = Ui.label("", "pan");
-    private final HBox crumbs = Ui.row(2);
+    private final FlowPane crumbs = new FlowPane(2, 2);
     private final ObservableList<ShareSession.Entry> entries = FXCollections.observableArrayList();
     private final TableView<ShareSession.Entry> table = new TableView<>(entries);
     private final Button upButton;
@@ -107,7 +109,10 @@ final class BrowsePane extends VBox {
         upButton = Ui.button("上一级", null, this::up);
         upButton.setDisable(true);
         Button refresh = Ui.button("刷新", "重新获取当前目录", this::refresh);
-        HBox nav = Ui.row(8, upButton, refresh, crumbs, Ui.spacer(), panLabel);
+        crumbs.setAlignment(Pos.CENTER_LEFT);
+        crumbs.setPrefWrapLength(320);
+        HBox.setHgrow(crumbs, Priority.ALWAYS);
+        HBox nav = Ui.row(8, upButton, refresh, crumbs, panLabel);
 
         configureTable();
         selectedButton = Ui.accent(Ui.button("下载所选", "Ctrl/Shift 可多选", this::downloadSelected));
@@ -116,6 +121,7 @@ final class BrowsePane extends VBox {
         moreButton.setVisible(false);
         moreButton.managedProperty().bind(moreButton.visibleProperty());
         Label hint = Ui.label("双击文件夹进入，双击文件下载", "muted");
+        hint.setMinWidth(0);
         HBox actions = Ui.row(8, hint, Ui.spacer(), moreButton, allButton, selectedButton);
         updateButtons();
 
@@ -308,10 +314,16 @@ final class BrowsePane extends VBox {
                 crumbs.getChildren().add(Ui.label("›", "muted"));
             }
             int target = i;
+            String name = levels.get(i).label;
             if (i == levels.size() - 1) {
-                crumbs.getChildren().add(Ui.label(levels.get(i).label, "crumb-current"));
+                Label current = Ui.label(name, "crumb-current");
+                current.setMaxWidth(180);
+                current.setTooltip(new Tooltip(name));
+                crumbs.getChildren().add(current);
             } else {
-                Hyperlink crumb = new Hyperlink(levels.get(i).label);
+                Hyperlink crumb = new Hyperlink(name);
+                crumb.setMaxWidth(180);
+                crumb.setTooltip(new Tooltip(name));
                 crumb.setOnAction(event -> jumpTo(target));
                 crumbs.getChildren().add(crumb);
             }

@@ -3,6 +3,7 @@
 #
 #   desktop/scripts/package.sh                 # portable archive + native installer
 #   desktop/scripts/package.sh --no-installer  # portable archive only
+#   desktop/scripts/package.sh --full-locales  # retain all Java locale data
 #
 # Output: desktop/target/dist/NFDClient-<version>-<os>-<arch>.{zip,tar.gz,msi,deb,dmg}
 # Needs JDK 17+ with jpackage (CI uses Temurin 21) and Maven. Windows needs Git Bash;
@@ -12,10 +13,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 INSTALLER=1
 BUILD=1
+FULL_LOCALES=0
 for arg in "$@"; do
   case "$arg" in
     --no-installer) INSTALLER=0 ;;
     --skip-build) BUILD=0 ;;
+    --full-locales) FULL_LOCALES=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -60,10 +63,21 @@ mkdir -p "$INPUT/lib" "$DIST" "$WORK"
 cp "$LAYOUT/nfd-desktop.jar" "$INPUT/"
 cp "$LAYOUT"/lib/*.jar "$INPUT/lib/"
 
-# Parser needs: java.se (scripting, sql, naming, management), jdk.unsupported (Netty), jdk.crypto.ec
-# (ECDHE TLS), jdk.charsets (GBK pages), jdk.dynalink (Nashorn), jdk.localedata, jdk.zipfs,
-# jdk.naming.dns/jdk.net (Netty DNS), jdk.httpserver (self-test).
-MODULES="java.se,jdk.unsupported,jdk.crypto.ec,jdk.charsets,jdk.dynalink,jdk.localedata,jdk.zipfs,jdk.naming.dns,jdk.net,jdk.httpserver,jdk.management,javafx.controls,javafx.web"
+# Link the parser and launcher dependencies instead of the full Java SE aggregator.
+# Keep the provider modules that jdeps cannot see: EC TLS, GBK, locale data, and JAR filesystems.
+# WebView (including its javafx.media dependency) is required for in-app account sign-in.
+MODULES="java.compiler,java.net.http,java.prefs,java.scripting,jdk.dynalink,jdk.management,jdk.unsupported,jdk.naming.dns,jdk.net,jdk.httpserver,jdk.crypto.ec,jdk.charsets,jdk.localedata,jdk.zipfs,javafx.controls,javafx.web"
+JLINK_OPTIONS="--strip-debug --no-man-pages --no-header-files"
+# Keep Chinese and English formatting data for the client. Charset and time zone
+# data are independent of the locale filter and stay in the image.
+if [ "$FULL_LOCALES" = 0 ]; then
+  JLINK_OPTIONS+=" --include-locales=en,zh"
+fi
+# Share repeated class-file strings where supported. Deflating the entire image here
+# makes the outer installer/archive larger, especially with the embedded WebKit library.
+if [[ "$(jlink --help | tr '[:upper:]' '[:lower:]')" == *"constant string sharing"* ]]; then
+  JLINK_OPTIONS+=" --compress=1"
+fi
 
 # macOS bundles reject a version whose first number is 0; the file name keeps the real version.
 APP_VERSION="${VERSION%%[-+]*}"
@@ -87,7 +101,7 @@ IMAGE_ARGS=(
   --module-path "$LAYOUT/javafx"
   --add-modules "$MODULES"
   --java-options "-Xss1m -Dfile.encoding=UTF-8"
-  --jlink-options "--strip-debug --no-man-pages --no-header-files"
+  --jlink-options "$JLINK_OPTIONS"
 )
 if [ "$OS" = macos ]; then
   IMAGE_ARGS+=(--mac-package-identifier cn.qaiu.nfd.client --mac-package-name "NFD Client")
@@ -119,7 +133,7 @@ fi
 echo "==> portable archive"
 case "$OS" in
   linux)
-    tar -C "$DIST" -czf "$DIST/$BASE.tar.gz" "$NAME"
+    tar -C "$DIST" -I 'gzip -9' -cf "$DIST/$BASE.tar.gz" "$NAME"
     ;;
   macos)
     ditto -c -k --keepParent "$IMAGE" "$DIST/$BASE.zip"

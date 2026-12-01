@@ -40,7 +40,7 @@ public final class AuthStore {
     private static final Field USERNAME = new Field("username", "账号", false, false, "");
     private static final Field PASSWORD = new Field("password", "密码", true, false, "");
 
-    /** Keys are the ones {@code cn.qaiu:parser} 10.2.6 reads for each type. */
+    /** Keys are the ones {@code cn.qaiu:parser} reads for each type. */
     public static final List<Provider> PROVIDERS = List.of(
             new Provider("qk", "夸克网盘",
                     "夸克要求登录后才能下载。在电脑浏览器登录 pan.quark.cn，打开开发者工具的「网络」面板，复制任一请求的 Cookie。",

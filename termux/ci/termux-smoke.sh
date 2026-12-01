@@ -1,11 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Runs inside termux/termux-docker: installs Termux's default OpenJDK from the Termux
 # repositories, installs the daemon bundle exactly like a user would, and exercises it.
-#   termux-smoke.sh /path/to/nfd-termux-daemon-X.Y.Z.tar.gz [--online]
+#   NFD_PARSER_VERSION=10.x.y termux-smoke.sh /path/to/nfd-termux-daemon-X.Y.Z.tar.gz [--online]
 set -euo pipefail
 
 bundle="$1"
 online="${2:-}"
+parser="${NFD_PARSER_VERSION:?Set NFD_PARSER_VERSION from the Android version catalog}"
 token="ci-smoke-token-0123456789"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -34,7 +35,7 @@ step "daemon API"
 nfd-termux start
 health="$(curl -fsS -H "X-NFD-Token: $token" http://127.0.0.1:17890/api/health)"
 echo "$health"
-echo "$health" | grep -q '"parserVersion":"10.2.6"'
+grep -Fq "\"parserVersion\":\"$parser\"" <<<"$health"
 echo "$health" | grep -q '"termux":true'
 inspect="$(curl -fsS -H "X-NFD-Token: $token" -X POST -d '{"link":"https://pan.lanzoui.com/b66477"}' http://127.0.0.1:17890/api/inspect)"
 echo "$inspect"

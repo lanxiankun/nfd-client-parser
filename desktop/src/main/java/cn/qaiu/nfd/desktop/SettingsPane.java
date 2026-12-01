@@ -56,6 +56,8 @@ final class SettingsPane extends BorderPane {
         Spinner<Integer> connections = new Spinner<>(1, 16, settings.connections());
         concurrent.setEditable(true);
         connections.setEditable(true);
+        concurrent.setPrefWidth(90);
+        connections.setPrefWidth(90);
 
         GridPane grid = new GridPane();
         grid.setHgap(10);
@@ -63,13 +65,10 @@ final class SettingsPane extends BorderPane {
         grid.addRow(0, Ui.label("下载目录"), dir, Ui.row(8, browse, reset));
         grid.addRow(1, Ui.label("同时下载"), Ui.row(8, concurrent, Ui.label("个任务", "muted")));
         grid.addRow(2, Ui.label("每个任务"), Ui.row(8, connections, Ui.label("个连接（网盘限速时调高，被限流时调低）", "muted")));
-        grid.add(Ui.label("新目录对之后加入的下载生效；连接数对新开始或继续的任务生效。", "muted"), 0, 3, 3, 1);
-        grid.getChildren().forEach(node -> {
-            if (node instanceof Region region) {
-                region.setMinWidth(Region.USE_PREF_SIZE);
-            }
-        });
-        dir.setMinWidth(240);
+        Label downloadHint = Ui.label("新目录对之后加入的下载生效；连接数对新开始或继续的任务生效。", "muted");
+        downloadHint.setWrapText(true);
+        grid.add(downloadHint, 0, 3, 3, 1);
+        dir.setMinWidth(80);
 
         Button save = Ui.accent(Ui.button("保存下载设置", null, () -> {
             String text = dir.getText().trim();
@@ -109,11 +108,28 @@ final class SettingsPane extends BorderPane {
 
         TabPane tabs = new TabPane(new Tab("下载位置与连接", downloadScroll),
                 new Tab("网盘账号", accountsPane(auths, status,
-                        () -> status.info("网盘登录信息已更新，重新解析后生效"))));
+                        () -> status.info("网盘登录信息已更新，重新解析后生效"))),
+                new Tab("外观", appearancePane(settings)));
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabs.getStyleClass().add("settings-tabs");
         setCenter(tabs);
         getStyleClass().add("settings-pane");
+    }
+
+    private static Node appearancePane(Settings settings) {
+        ComboBox<Settings.Appearance> theme = new ComboBox<>();
+        theme.getItems().setAll(Settings.Appearance.values());
+        theme.setValue(settings.appearance());
+        theme.setPrefWidth(160);
+        theme.setOnAction(event -> {
+            Settings.Appearance appearance = theme.getValue();
+            appearance.apply();
+            settings.appearance(appearance);
+        });
+        Label label = Ui.label("界面主题");
+        label.setLabelFor(theme);
+        VBox appearance = new VBox(Ui.row(12, label, theme));
+        appearance.setPadding(new Insets(12));
+        return appearance;
     }
 
     /** Null when the folder exists (or was created) and accepts a file; otherwise why not. */

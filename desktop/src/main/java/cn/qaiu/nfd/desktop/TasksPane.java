@@ -53,6 +53,7 @@ final class TasksPane extends VBox {
         this.downloadDir = downloadDir;
         this.status = status;
 
+        summary.setMinWidth(0);
         HBox toolbar = Ui.row(8,
                 Ui.label("下载", "card-title"), summary, Ui.spacer(),
                 Ui.button("全部暂停", null, manager::pauseAll),
@@ -184,6 +185,7 @@ final class TasksPane extends VBox {
         });
 
         TableColumn<Row, TaskSnapshot> actions = column("", 150);
+        actions.setMinWidth(124);
         actions.setMaxWidth(180);
         actions.setCellFactory(column -> new TableCell<>() {
             private final Button primary = new Button();
@@ -273,10 +275,9 @@ final class TasksPane extends VBox {
         String detail = task.status() == TaskStatus.COMPLETED
                 ? "文件位置：" + task.destination()
                 : "未完成的下载会丢失进度。";
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, detail, keep, delete, Ui.CANCEL);
+        Alert alert = Ui.confirmation(getScene().getWindow(), detail, keep, delete, Ui.CANCEL);
         alert.setTitle("移除下载");
         alert.setHeaderText("移除“" + task.fileName() + "”？");
-        alert.initOwner(getScene().getWindow());
         Optional<ButtonType> choice = alert.showAndWait();
         if (choice.isPresent() && choice.get() != Ui.CANCEL) {
             manager.remove(task.id(), choice.get() == delete);

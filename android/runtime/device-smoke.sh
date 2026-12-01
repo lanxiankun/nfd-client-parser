@@ -10,6 +10,8 @@ if [[ $# != 1 && $# != 2 ]]; then
 fi
 app=cn.qaiu.nfd.android
 apk="$1"
+parser="$(sed -n 's/^parser = "\(.*\)"$/\1/p' "$(dirname "$0")/../gradle/libs.versions.toml")"
+test -n "$parser"
 timeout "${NFD_ADB_WAIT_SECONDS:-120}" adb wait-for-device
 booted=false
 for ((i=0; i<${NFD_BOOT_ATTEMPTS:-30}; i++)); do
@@ -97,9 +99,9 @@ curl -fsS --max-time 10 -H "X-NFD-Token: $token" "$health" | python3 -c '
 import json, sys
 health = json.load(sys.stdin)
 assert health["authorized"] and not health["termux"], health
-assert health["parserVersion"] == "10.2.6", health
+assert health["parserVersion"] == sys.argv[1], health
 print("Android app started its embedded parser", health["parserVersion"])
-'
+' "$parser"
 curl -fsS --max-time 15 -H "X-NFD-Token: $token" -H 'Content-Type: application/json' \
   -d '{"link":"https://pan.lanzoui.com/b66477"}' "http://127.0.0.1:$local_port/api/inspect" |
   python3 -c 'import json, sys; assert json.load(sys.stdin)["type"] == "lz"'

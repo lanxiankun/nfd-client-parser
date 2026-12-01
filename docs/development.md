@@ -47,7 +47,7 @@ cd android
 
 APK 在 `android/app/build/outputs/apk/release/`，守护进程压缩包在 `android/daemon/build/dist/`。内置版还需在 Linux 上为指定架构构建 JRE 和 aria2c。 [内置运行时构建与验证](../android/runtime/README.md#构建)
 
-当前解析器为 `10.2.6`，版本分别配置在 [desktop/pom.xml](../desktop/pom.xml) 的 `parser.version` 和 [Android 版本目录](../android/gradle/libs.versions.toml) 的 `parser`。升级解析器时同步更新两处并运行测试。
+解析器版本分别配置在 [desktop/pom.xml](../desktop/pom.xml) 的 `parser.version` 和 [Android 版本目录](../android/gradle/libs.versions.toml) 的 `parser`。升级解析器时同步更新两处，CI 会检查版本一致并运行测试。
 
 ## 验证
 
