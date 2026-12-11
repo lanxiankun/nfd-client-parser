@@ -72,6 +72,8 @@ data class Listing(
     val nextCursor: String? = null,
     val singleFile: Boolean = false,
     val note: String = "",
+    /** Parser that produced these rows (`api` or `local`); sent back when queuing a download. */
+    val mode: String = "",
 ) {
     val files: List<Entry> get() = entries.filterNot { it.folder }
     val folders: Int get() = entries.count { it.folder }
@@ -100,6 +102,7 @@ data class Listing(
             nextCursor = if (json.isNull("nextCursor")) null else json.optString("nextCursor").ifBlank { null },
             singleFile = json.optBoolean("singleFile"),
             note = json.optString("note"),
+            mode = json.optString("mode"),
         )
     }
 }
@@ -155,6 +158,8 @@ data class DaemonSettings(
     val downloadDirShared: Boolean,
     val downloadDirCustom: Boolean = false,
     val defaultDownloadDir: String = "",
+    val apiMode: Boolean = false,
+    val apiKeySet: Boolean = false,
 ) {
     companion object {
         fun from(json: JSONObject) = DaemonSettings(
@@ -164,6 +169,8 @@ data class DaemonSettings(
             downloadDirShared = json.optBoolean("downloadDirShared"),
             downloadDirCustom = json.optBoolean("downloadDirCustom"),
             defaultDownloadDir = json.optString("defaultDownloadDir"),
+            apiMode = json.optBoolean("apiMode"),
+            apiKeySet = json.optBoolean("apiKeySet"),
         )
     }
 }

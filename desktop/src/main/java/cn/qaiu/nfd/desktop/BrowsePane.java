@@ -1,9 +1,12 @@
 package cn.qaiu.nfd.desktop;
 
 import cn.qaiu.nfd.core.DownloadRequest;
+import cn.qaiu.nfd.share.ApiSettings;
 import cn.qaiu.nfd.share.ParseHistory;
+import cn.qaiu.nfd.share.ShareBrowser;
 import cn.qaiu.nfd.share.ShareErrors;
 import cn.qaiu.nfd.share.ShareSession;
+import cn.qaiu.nfd.share.ShareSessions;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
@@ -67,7 +70,7 @@ final class BrowsePane extends VBox {
 
     /** Every navigation bumps the generation, so a slow response for an older request is dropped. */
     private int generation;
-    private ShareSession session;
+    private ShareBrowser session;
     private String link = "";
     private String password = "";
     private final List<Level> levels = new ArrayList<>();
@@ -82,7 +85,7 @@ final class BrowsePane extends VBox {
         this.history = history;
 
         linkField.setPromptText("粘贴分享链接或整段分享文本，回车解析");
-        linkField.setTooltip(new Tooltip("解析在本机完成，链接不会提交给任何托管服务"));
+        linkField.setTooltip(new Tooltip(parseTarget()));
         HBox.setHgrow(linkField, Priority.ALWAYS);
         linkField.setOnAction(event -> parse());
         passwordField.setPromptText("提取码（可空）");
@@ -92,11 +95,10 @@ final class BrowsePane extends VBox {
         directButton = Ui.button("直接下载", "不列目录，直接解析并下载单文件分享", this::downloadDirect);
         busy.setPrefSize(18, 18);
         busy.setVisible(false);
-        Button paste = Ui.button("粘贴", "从剪贴板填入分享链接", () -> {
+        Button paste = Ui.button("粘贴", "从剪贴板提取分享链接和提取码", () -> {
             String text = Clipboard.getSystemClipboard().getString();
             if (text != null && !text.isBlank()) {
-                setLink(text.trim());
-                passwordField.setText(ShareSession.extractPassword(text));
+                fill(text);
             }
         });
         Label linkLabel = Ui.label("分享链接");
@@ -136,7 +138,25 @@ final class BrowsePane extends VBox {
     }
 
     void setLink(String text) {
-        linkField.setText(text);
+        fill(text);
+    }
+
+    /**
+     * Splits pasted share text into the two boxes: the link goes to the link field, the code to the
+     * password field. Promo blobs such as the 139/移动云盘 one ("链接: … 提取码: … 复制本段信息…")
+     * only contribute those two values, and a URL that carries {@code ?pwd=} keeps working.
+     */
+    void fill(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        String url = ShareSession.extractUrl(text);
+        if (url != null && url.regionMatches(true, 0, "http", 0, 4)) {
+            linkField.setText(url);
+        } else {
+            linkField.setText(text);
+        }
+        // Set it even when empty: "粘贴" replaces the previous share, and a stale code would be used
+        // ahead of the new link that has none.
+        passwordField.setText(ShareSession.extractPassword(text));
     }
 
     String linkText() {
@@ -163,9 +183,9 @@ final class BrowsePane extends VBox {
         String finalPwd = pwd;
         run("正在解析…", () -> {
             ShareSession.Listing listing;
-            ShareSession opened;
+            ShareBrowser opened;
             try {
-                opened = ShareSession.open(url, finalPwd);
+                opened = ShareSessions.open(url, finalPwd);
                 listing = opened.browse();
             } catch (RuntimeException ex) {
                 remember(ParseHistory.Item.failed(url, finalPwd, ShareErrors.friendly(ex), System.currentTimeMillis()));
@@ -194,7 +214,7 @@ final class BrowsePane extends VBox {
         if (session == null || levels.isEmpty()) {
             return;
         }
-        ShareSession current = session;
+        ShareBrowser current = session;
         Level level = levels.get(levels.size() - 1);
         ShareSession.Listing shown = level.listing;
         if (!shown.hasMore()) {
@@ -251,7 +271,7 @@ final class BrowsePane extends VBox {
     }
 
     private void open(ShareSession.Entry folder) {
-        ShareSession current = session;
+        ShareBrowser current = session;
         run("正在打开 " + folder.fileName() + "…", () -> {
             ShareSession.Listing listing = current.openFolder(folder);
             return () -> {
@@ -266,7 +286,7 @@ final class BrowsePane extends VBox {
             parse();
             return;
         }
-        ShareSession current = session;
+        ShareBrowser current = session;
         Level level = levels.get(levels.size() - 1);
         run("正在刷新…", () -> {
             ShareSession.Listing listing = level.folder == null
@@ -357,8 +377,9 @@ final class BrowsePane extends VBox {
                 continue;
             }
             // The URL is resolved when the task starts, so queued links cannot expire while waiting.
+            // The mode comes from the session that listed the row, not from the current setting.
             requests.add(new DownloadRequest(entry.fileName(), "", Map.of(), dir,
-                    ShareSession.source(link, password, entry)));
+                    ShareSession.source(link, password, entry, session.mode())));
         }
         if (!requests.isEmpty()) {
             enqueue.accept(requests);
@@ -378,8 +399,10 @@ final class BrowsePane extends VBox {
         Path dir = downloadDir.get();
         run("正在解析下载地址…", () -> {
             ShareSession.DirectLink direct;
+            ShareBrowser opened = null;
             try {
-                direct = ShareSession.open(url, pwd).parseDirect();
+                opened = ShareSessions.open(url, pwd);
+                direct = opened.parseDirect();
             } catch (RuntimeException ex) {
                 remember(ParseHistory.Item.failed(url, pwd, ShareErrors.friendly(ex), System.currentTimeMillis()));
                 throw ex;
@@ -387,9 +410,10 @@ final class BrowsePane extends VBox {
             String name = direct.fileName() == null || direct.fileName().isBlank() ? url : direct.fileName();
             remember(new ParseHistory.Item(url, pwd, System.currentTimeMillis(), true, "", "", name, 1, 0, 0, false,
                     false, true, ""));
+            String mode = opened.mode();
             return () -> {
                 enqueue.accept(List.of(new DownloadRequest(direct.fileName(), direct.url(), direct.headers(), dir,
-                        ShareSession.source(url, pwd, null))));
+                        ShareSession.source(url, pwd, null, mode))));
                 status.info("已加入下载：" + (direct.fileName() == null || direct.fileName().isBlank()
                         ? "（文件名以服务器返回为准）" : direct.fileName()));
             };
@@ -490,6 +514,13 @@ final class BrowsePane extends VBox {
         selectedButton.setText(selectedFiles > 0 ? "下载所选 (" + selectedFiles + ")" : "下载所选");
         selectedButton.setDisable(selectedFiles == 0);
         allButton.setDisable(entries.stream().noneMatch(entry -> !entry.folder()));
+    }
+
+    /** Tooltip that matches the configured parser, so the privacy hint stays accurate. */
+    static String parseTarget() {
+        return ApiSettings.enabled()
+                ? "解析通过 189.qaiu.top 在线完成，链接会提交给该服务（可在设置中切换为本机解析）"
+                : "解析在本机完成，链接不会提交给任何托管服务";
     }
 
     private static String kind(ShareSession.Entry entry) {

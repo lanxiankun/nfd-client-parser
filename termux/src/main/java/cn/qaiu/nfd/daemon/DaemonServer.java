@@ -4,10 +4,12 @@ import cn.qaiu.nfd.core.DownloadManager;
 import cn.qaiu.nfd.core.DownloadRequest;
 import cn.qaiu.nfd.core.LinkRefresher;
 import cn.qaiu.nfd.core.TaskSnapshot;
+import cn.qaiu.nfd.share.ApiSettings;
 import cn.qaiu.nfd.share.AuthStore;
 import cn.qaiu.nfd.share.ParserRuntime;
 import cn.qaiu.nfd.share.ShareErrors;
 import cn.qaiu.nfd.share.ShareSession;
+import cn.qaiu.nfd.share.ShareSessions;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.vertx.core.json.DecodeException;
@@ -62,6 +64,7 @@ final class DaemonServer implements AutoCloseable {
         this.downloads = downloads;
         this.auths = auths;
         this.version = version;
+        ApiSettings.use(() -> config.apiMode && config.apiKey != null ? config.apiKey : "");
     }
 
     void start() throws IOException {
@@ -145,10 +148,13 @@ final class DaemonServer implements AutoCloseable {
             case "/api/inspect" -> send(exchange, 200, backend.inspect(link(body), body.getString("password")));
             case "/api/list" -> {
                 Integer page = body.getInteger("page");
-                ShareSession.Listing listing = backend.list(link(body), body.getString("password"),
+                String target = link(body);
+                String password = body.getString("password");
+                ShareSession.Listing listing = backend.list(target, password,
                         ShareSession.Entry.fromJson(body.getJsonObject("folder")),
                         page == null ? 1 : Math.max(1, page), body.getString("cursor"));
-                send(exchange, 200, listingJson(listing));
+                // The listing reports its own mode: clients echo it when queuing those rows.
+                send(exchange, 200, listingJson(listing).put("mode", backend.mode(target, password)));
             }
             case "/api/resolve" -> {
                 ShareSession.DirectLink direct = backend.resolve(link(body), body.getString("password"),
@@ -180,6 +186,16 @@ final class DaemonServer implements AutoCloseable {
                     config.connections = clamp(body.getInteger("connections"), 1, 16);
                     downloads.setConnections(config.connections);
                 }
+                if (body.containsKey("apiMode")) {
+                    config.apiMode = Boolean.TRUE.equals(body.getBoolean("apiMode"));
+                }
+                if (body.containsKey("apiKey")) {
+                    String key = body.getString("apiKey");
+                    config.apiKey = key == null || key.isBlank() ? null : key.trim();
+                    if (config.apiKey == null) {
+                        config.apiMode = false;
+                    }
+                }
                 if (body.containsKey("downloadDir")) {
                     try {
                         config.useDownloadDir(body.getString("downloadDir"));
@@ -188,6 +204,7 @@ final class DaemonServer implements AutoCloseable {
                     }
                 }
                 config.save();
+                backend.invalidate();
                 send(exchange, 200, settings());
             }
             case "/api/auths" -> {
@@ -256,17 +273,21 @@ final class DaemonServer implements AutoCloseable {
     private JsonObject enqueue(JsonObject body) {
         String link = link(body);
         String password = body.getString("password");
+        // Clients send back the mode of the listing that produced these rows, so switching the
+        // setting with a folder still open cannot hand its rows to the other parser.
+        String requested = body.getString("mode");
+        String mode = requested == null || requested.isBlank() ? ShareSessions.currentMode() : requested;
         JsonArray entries = body.getJsonArray("entries");
         JsonArray created = new JsonArray();
         if (entries == null || entries.isEmpty()) {
-            ShareSession.DirectLink direct = backend.resolve(link, password, null);
+            ShareSession.DirectLink direct = backend.resolve(link, password, null, mode);
             String name = body.getString("fileName");
             TaskSnapshot task = downloads.enqueue(new DownloadRequest(
                     name == null || name.isBlank() ? direct.fileName() : name,
                     direct.url(),
                     direct.headers(),
                     config.effectiveDownloadDir(),
-                    ShareSession.source(link, password, null)));
+                    ShareSession.source(link, password, null, mode)));
             created.add(taskJson(task));
         } else {
             for (int i = 0; i < entries.size(); i++) {
@@ -279,7 +300,7 @@ final class DaemonServer implements AutoCloseable {
                         "",
                         Map.of(),
                         config.effectiveDownloadDir(),
-                        ShareSession.source(link, password, entry)));
+                        ShareSession.source(link, password, entry, mode)));
                 created.add(taskJson(task));
             }
         }
@@ -310,7 +331,9 @@ final class DaemonServer implements AutoCloseable {
                 .put("downloadDir", config.effectiveDownloadDir().toString())
                 .put("downloadDirShared", config.downloadDirShared())
                 .put("downloadDirCustom", config.downloadDir != null)
-                .put("defaultDownloadDir", config.defaultDownloadDir().toString());
+                .put("defaultDownloadDir", config.defaultDownloadDir().toString())
+                .put("apiMode", config.apiMode)
+                .put("apiKeySet", config.apiKey != null && !config.apiKey.isBlank());
     }
 
     private JsonObject tasks() {
@@ -322,16 +345,27 @@ final class DaemonServer implements AutoCloseable {
         return new JsonObject().put("tasks", list);
     }
 
-    /** Resolves queued and expired tasks through the same cached sessions the listing used. */
+    /**
+     * Resolves queued and expired tasks through the same cached sessions the listing used.
+     *
+     * <p>The mode stored with the task wins over the current setting: a task queued while parsing was
+     * on the device must not hand its share link and password to the hosted API just because the user
+     * enabled it later (or restarted the daemon with it enabled).
+     */
     static LinkRefresher refresher(ShareBackend backend) {
         return task -> {
             Map<String, String> source = task.source();
-            String entry = source.get(ShareSession.SOURCE_ENTRY);
+            String raw = source.get(ShareSession.SOURCE_ENTRY);
+            ShareSession.Entry entry = raw == null || raw.isBlank() ? null : ShareSession.Entry.fromJson(new JsonObject(raw));
+            // A task stored without a mode predates the hosted parser: it was parsed on the device
+            // and must stay there even if the online parser is on by the time it resumes.
+            String mode = source.get(ShareSession.SOURCE_MODE);
+            if (mode == null || mode.isBlank()) {
+                mode = ShareSession.MODE_LOCAL;
+            }
             try {
-                ShareSession.DirectLink link = backend.resolve(
-                        source.get(ShareSession.SOURCE_LINK),
-                        source.get(ShareSession.SOURCE_PASSWORD),
-                        entry == null || entry.isBlank() ? null : ShareSession.Entry.fromJson(new JsonObject(entry)));
+                ShareSession.DirectLink link = backend.resolve(source.get(ShareSession.SOURCE_LINK),
+                        source.get(ShareSession.SOURCE_PASSWORD), entry, mode);
                 return new LinkRefresher.ResolvedLink(link.url(), link.headers());
             } catch (RuntimeException ex) {
                 throw new IllegalStateException(ShareErrors.friendly(ex), ex);
