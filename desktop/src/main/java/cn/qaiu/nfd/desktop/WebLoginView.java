@@ -27,7 +27,6 @@ import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * Official login page. Cookie capture goes through
@@ -37,8 +36,7 @@ import java.util.function.Consumer;
 final class WebLoginView extends BorderPane {
 
     private final WebLogin login;
-    private final Consumer<String> onCredential;
-    private final Runnable onClose;
+    private final CredentialSaver credentialSaver;
     private final WebView view = new WebView();
     private final WebEngine engine = view.getEngine();
     private final TextField address = new TextField();
@@ -48,10 +46,9 @@ final class WebLoginView extends BorderPane {
     private Stage window;
     private boolean closed;
 
-    WebLoginView(WebLogin login, String name, Consumer<String> onCredential, Runnable onClose) {
+    WebLoginView(WebLogin login, String name, CredentialSaver credentialSaver) {
         this.login = login;
-        this.onCredential = onCredential;
-        this.onClose = onClose;
+        this.credentialSaver = credentialSaver;
 
         previous = CookieHandler.getDefault();
         cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
@@ -111,8 +108,6 @@ final class WebLoginView extends BorderPane {
         setCenter(view);
         setBottom(hint);
         getStyleClass().add("web-login");
-
-        engine.load(login.url());
     }
 
     void showInWindow(Window owner, String name) {
@@ -142,6 +137,7 @@ final class WebLoginView extends BorderPane {
         view.widthProperty().addListener(observable -> adjustZoom());
         view.heightProperty().addListener(observable -> adjustZoom());
         window.show();
+        engine.load(login.url());
     }
 
     private void adjustZoom() {
@@ -150,7 +146,7 @@ final class WebLoginView extends BorderPane {
         }
     }
 
-    void close() {
+    private void close() {
         if (closed) {
             return;
         }
@@ -167,7 +163,6 @@ final class WebLoginView extends BorderPane {
         if (window != null) {
             window.hide();
         }
-        onClose.run();
     }
 
     private void onLocation(String url) {
@@ -217,10 +212,15 @@ final class WebLoginView extends BorderPane {
             showError("尚未取得登录信息。请完成官网登录后重试。");
             return;
         }
-        onCredential.accept(credential);
+        try {
+            credentialSaver.save(credential);
+            close();
+        } catch (IOException | IllegalArgumentException ex) {
+            showError("保存失败：" + ex.getMessage());
+        }
     }
 
-    void showError(String text) {
+    private void showError(String text) {
         error.setText(text);
         error.setVisible(true);
         error.setManaged(true);
@@ -230,5 +230,10 @@ final class WebLoginView extends BorderPane {
         error.setText("");
         error.setVisible(false);
         error.setManaged(false);
+    }
+
+    @FunctionalInterface
+    interface CredentialSaver {
+        void save(String credential) throws IOException;
     }
 }
