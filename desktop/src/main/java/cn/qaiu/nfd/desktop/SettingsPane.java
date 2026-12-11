@@ -270,7 +270,8 @@ final class SettingsPane extends BorderPane {
                 return;
             }
             closeWeb.run();
-            intro.setVisible(false);
+            boolean separateWindow = login == WebLogin.UC;
+            intro.setVisible(separateWindow);
             web[0] = new WebLoginView(login, provider.name(), credential -> {
                 try {
                     auths.update(login.type(), Map.of(login.field(), credential));
@@ -281,12 +282,18 @@ final class SettingsPane extends BorderPane {
                 } catch (IOException | IllegalArgumentException ex) {
                     state.setText("保存失败：" + ex.getMessage());
                     status.error("写入失败：" + ex.getMessage());
+                    web[0].showError("保存失败：" + ex.getMessage());
                 }
             }, () -> {
                 web[0] = null;
+                intro.setVisible(true);
                 body.setCenter(form);
             });
-            body.setCenter(web[0]);
+            if (separateWindow) {
+                web[0].showInWindow(body.getScene().getWindow(), provider.name());
+            } else {
+                body.setCenter(web[0]);
+            }
         }));
         Button manual = Ui.button("手动填写 Cookie", "粘贴 Cookie、Token 或账号密码", showForm);
 
