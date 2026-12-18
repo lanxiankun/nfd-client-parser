@@ -6,6 +6,13 @@
     -fx-background-color: -color-bg-subtle;
 }
 
+.app.mac-chinese, .mac-chinese .hyperlink, .mac-chinese .label,
+.mac-chinese .button, .mac-chinese .text-input, .mac-chinese .tab-label,
+.mac-chinese .check-box, .mac-chinese .radio-button, .mac-chinese .toggle-button,
+.mac-chinese .list-cell, .mac-chinese .table-cell, .mac-chinese .text {
+    -fx-font-family: "Hiragino Sans GB";
+}
+
 .header {
     -fx-padding: 14 16 12 16;
 }
