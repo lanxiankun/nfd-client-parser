@@ -105,11 +105,15 @@ public final class DesktopApp extends Application {
         BorderPane root = new BorderPane(body, null, null, null, navigation);
         root.getStyleClass().add("app");
         List<String> installedFonts = Font.getFamilies();
-        List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
-                        "Noto Sans SC", "WenQuanYi Micro Hei").stream()
-                .filter(installedFonts::contains)
-                .findFirst()
-                .ifPresent(family -> root.setStyle("-fx-font-family: \"" + family + "\";"));
+        if (System.getProperty("os.name", "").startsWith("Mac") && installedFonts.contains("Hiragino Sans GB")) {
+            root.getStyleClass().add("mac-chinese");
+        } else {
+            List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC",
+                            "Noto Sans SC", "WenQuanYi Micro Hei").stream()
+                    .filter(installedFonts::contains)
+                    .findFirst()
+                    .ifPresent(family -> root.setStyle("-fx-font-family: \"" + family + "\";"));
+        }
         Scene scene = new Scene(root);
         scene.getStylesheets().add(Ui.STYLESHEET);
         installShortcuts(scene);
