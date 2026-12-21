@@ -83,7 +83,7 @@ public enum FileKind {
         if (fileName == null) {
             return FILE;
         }
-        String name = fileName.strip().toLowerCase(Locale.ROOT);
+        String name = fileName.trim().toLowerCase(Locale.ROOT);
         while (name.endsWith(".")) {
             name = name.substring(0, name.length() - 1);
         }
