@@ -103,6 +103,14 @@ IMAGE_ARGS=(
   --java-options "-Xss1m -Dfile.encoding=UTF-8"
   --jlink-options "$JLINK_OPTIONS"
 )
+# Icons come from desktop/scripts/generate-icons.py; Linux also uses the PNG for the .deb menu entry.
+case "$OS" in
+  linux) ICON="$ROOT/packaging/nfd-client.png" ;;
+  macos) ICON="$ROOT/packaging/nfd-client.icns" ;;
+  windows) ICON="$ROOT/packaging/nfd-client.ico" ;;
+esac
+[ -f "$ICON" ] || { echo "missing $ICON" >&2; exit 1; }
+IMAGE_ARGS+=(--icon "$ICON")
 if [ "$OS" = macos ]; then
   IMAGE_ARGS+=(--mac-package-identifier cn.qaiu.nfd.client --mac-package-name "NFD Client")
 fi
@@ -150,7 +158,7 @@ if [ "$INSTALLER" = 1 ]; then
       if command -v dpkg-deb >/dev/null && command -v fakeroot >/dev/null; then
         jpackage "${COMMON[@]}" --app-image "$IMAGE" --type deb \
           --linux-package-name nfd-client --linux-app-category Network --linux-shortcut \
-          --linux-menu-group "Network" --license-file "$ROOT/../LICENSE"
+          --linux-menu-group "Network" --icon "$ICON" --license-file "$ROOT/../LICENSE"
         mv "$DIST"/nfd-client_*.deb "$DIST/$BASE.deb"
       else
         echo "dpkg-deb or fakeroot not found; skipping .deb"
