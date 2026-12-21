@@ -182,6 +182,7 @@ dependencies {
     daemonBundle(project(path = ":daemon", configuration = "daemonBundle"))
     embeddedBundle(project(path = ":daemon", configuration = "embeddedBundle"))
 
+    implementation(project(":core"))
     implementation(libs.okhttp)
     implementation(libs.xz)
 
