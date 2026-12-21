@@ -129,6 +129,7 @@ public final class DesktopApp extends Application {
 
         stage.initStyle(StageStyle.DECORATED);
         stage.setTitle("NFD 网盘直链");
+        Branding.apply(stage);
         stage.setScene(scene);
         placeWindow(stage, Screen.getPrimary().getVisualBounds(), settings.window());
         stage.focusedProperty().addListener((observable, was, focused) -> {

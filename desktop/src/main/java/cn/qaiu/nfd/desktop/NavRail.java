@@ -6,9 +6,11 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -37,6 +39,11 @@ final class NavRail extends VBox {
     private final Label downloadBadge = new Label();
     private final Label brand = Ui.label("NFD 网盘直链", "nav-brand");
     private final Button collapse = new Button();
+    private final ImageView logo = Branding.logo(28);
+    private final StackPane logoSlot = new StackPane(logo);
+    private final Region brandSpacer = new Region();
+    private final HBox brandRow = new HBox(8);
+    private final VBox top = new VBox(6);
     private final Consumer<Boolean> onCollapse;
     private Consumer<Section> onChange = section -> {};
     private Section selected = Section.PARSE;
@@ -55,8 +62,13 @@ final class NavRail extends VBox {
             setCollapsed(!this.collapsed);
             this.onCollapse.accept(this.collapsed);
         });
-        brand.setMinWidth(0);
-        HBox top = Ui.row(8, collapse, brand);
+        // Fixed text: never shrink it, and clip rather than ellipsize when HiDPI rounding is a fraction short.
+        brand.setMinWidth(Region.USE_PREF_SIZE);
+        brand.setTextOverrun(OverrunStyle.CLIP);
+        logoSlot.getStyleClass().add("nav-logo");
+        HBox.setHgrow(brandSpacer, Priority.ALWAYS);
+        brandRow.setAlignment(Pos.CENTER_LEFT);
+        brandRow.getStyleClass().add("nav-brand-row");
         top.getStyleClass().add("nav-top");
 
         ToggleButton parse = item(Section.PARSE, Icons.search());
@@ -116,8 +128,18 @@ final class NavRail extends VBox {
         if (value) {
             getStyleClass().add("collapsed");
         }
-        brand.setVisible(!value);
-        brand.setManaged(!value);
+        // Expanded: logo, name and the collapse button on one row. Collapsed: logo centred, button below it.
+        if (value) {
+            brandRow.getChildren().setAll(logoSlot);
+            brandRow.setAlignment(Pos.CENTER);
+            top.getChildren().setAll(brandRow, collapse);
+            top.setAlignment(Pos.TOP_CENTER);
+        } else {
+            brandRow.getChildren().setAll(logoSlot, brand, brandSpacer, collapse);
+            brandRow.setAlignment(Pos.CENTER_LEFT);
+            top.getChildren().setAll(brandRow);
+            top.setAlignment(Pos.TOP_LEFT);
+        }
         collapse.setTooltip(new Tooltip(value ? "展开侧边栏" : "收起侧边栏"));
         for (Map.Entry<Section, ToggleButton> entry : buttons.entrySet()) {
             ToggleButton button = entry.getValue();

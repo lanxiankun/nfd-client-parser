@@ -148,6 +148,7 @@ final class WebLoginView extends BorderPane {
         window.initOwner(owner);
         window.initModality(Modality.WINDOW_MODAL);
         window.setTitle(name + "登录");
+        Branding.apply(window);
         setStyle(owner.getScene().getRoot().getStyle());
         Ui.themed(this);
         Scene scene = new Scene(this);

@@ -318,6 +318,10 @@
     -fx-border-color: transparent;
 }
 
+.table-row-cell .name-cell {
+    -fx-alignment: center-left;
+}
+
 .table-view .placeholder .label {
     -fx-text-fill: -color-fg-muted;
 }
@@ -399,9 +403,9 @@
     -fx-background-color: -nfd-sidebar;
     -fx-padding: 10 12 14 12;
     -fx-spacing: 4;
-    -fx-pref-width: 188;
-    -fx-min-width: 188;
-    -fx-max-width: 188;
+    -fx-pref-width: 204;
+    -fx-min-width: 204;
+    -fx-max-width: 204;
     -fx-border-color: transparent -nfd-divider transparent transparent;
     -fx-border-width: 0 1 0 0;
 }
@@ -415,6 +419,16 @@
 
 .nav-top {
     -fx-padding: 0 0 12 0;
+}
+
+.nav-brand-row {
+    -fx-min-height: 34;
+}
+
+.nav-logo {
+    -fx-min-width: 28;
+    -fx-min-height: 28;
+    -fx-alignment: center;
 }
 
 .nav-brand {

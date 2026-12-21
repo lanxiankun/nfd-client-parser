@@ -8,6 +8,8 @@ import cn.qaiu.nfd.share.ShareErrors;
 import cn.qaiu.nfd.share.ShareSession;
 import cn.qaiu.nfd.share.ShareSessions;
 import javafx.application.Platform;
+import cn.qaiu.nfd.core.FileKind;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ListChangeListener;
@@ -21,6 +23,8 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
@@ -36,6 +40,7 @@ import javafx.scene.layout.VBox;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -456,9 +461,11 @@ final class BrowsePane extends VBox {
         table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.setPlaceholder(Ui.label("粘贴分享链接后点击“解析”，文件会列在这里", "muted"));
-        TableColumn<ShareSession.Entry, String> name = new TableColumn<>("名称");
-        name.setCellValueFactory(cell -> new SimpleStringProperty(
-                cell.getValue().fileName() + (cell.getValue().folder() ? "/" : "")));
+        TableColumn<ShareSession.Entry, ShareSession.Entry> name = new TableColumn<>("名称");
+        name.setCellValueFactory(cell -> new ReadOnlyObjectWrapper<>(cell.getValue()));
+        name.setCellFactory(column -> new NameCell());
+        name.setComparator(Comparator.comparing((ShareSession.Entry entry) -> !entry.folder())
+                .thenComparing(entry -> entry.fileName() == null ? "" : entry.fileName(), String.CASE_INSENSITIVE_ORDER));
         name.setPrefWidth(320);
         TableColumn<ShareSession.Entry, String> kind = new TableColumn<>("类型");
         kind.setCellValueFactory(cell -> new SimpleStringProperty(kind(cell.getValue())));
@@ -538,6 +545,30 @@ final class BrowsePane extends VBox {
         }
         int dot = entry.fileName() == null ? -1 : entry.fileName().lastIndexOf('.');
         return dot > 0 && dot < entry.fileName().length() - 1 ? entry.fileName().substring(dot + 1).toUpperCase() : "文件";
+    }
+
+    /** File or folder name behind its type icon. */
+    private static final class NameCell extends TableCell<ShareSession.Entry, ShareSession.Entry> {
+        NameCell() {
+            getStyleClass().add("name-cell");
+            setGraphicTextGap(9);
+            setContentDisplay(ContentDisplay.LEFT);
+        }
+
+        @Override
+        protected void updateItem(ShareSession.Entry entry, boolean empty) {
+            super.updateItem(entry, empty);
+            if (empty || entry == null) {
+                setText(null);
+                setGraphic(null);
+                setTooltip(null);
+                return;
+            }
+            FileKind kind = FileKind.of(entry.fileName(), entry.fileType(), entry.folder());
+            setText(entry.fileName());
+            setGraphic(FileIcons.of(kind, 18));
+            setTooltip(new Tooltip(entry.fileName() + "\n" + kind.label()));
+        }
     }
 
     @FunctionalInterface
