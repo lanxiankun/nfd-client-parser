@@ -26,7 +26,6 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
-import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -77,14 +76,6 @@ public final class DesktopApp extends Application {
         tasks = new TasksPane(manager, settings::downloadDir, status);
 
         Label title = Ui.label(NavRail.Section.PARSE.title, "title");
-        Circle runtimeDot = new Circle(3.5);
-        runtimeDot.getStyleClass().add("runtime-dot");
-        Label runtime = Ui.label(ApiSettings.enabled() ? "在线解析" : "本机解析", "runtime-label");
-        runtime.setGraphic(runtimeDot);
-        runtime.setGraphicTextGap(7);
-        HBox header = Ui.row(12, title, Ui.spacer(), runtime);
-        header.getStyleClass().add("header");
-
         HistoryPane historyPane = new HistoryPane(history, item -> {
             showParse();
             browse.reparse(item.link(), item.password());
@@ -92,6 +83,14 @@ public final class DesktopApp extends Application {
         SettingsPane settingsPane = new SettingsPane(settings, manager, auths, status);
         StackPane pages = new StackPane(browse);
         navigation = new NavRail(settings.navCollapsed(), settings::navCollapsed);
+        ParseModePill mode = new ParseModePill(settings, status, () -> {
+            navigation.select(NavRail.Section.SETTINGS);
+            settingsPane.revealApi();
+        });
+        settings.parseModeProperty().addListener((observable, before, after) -> browse.parseModeChanged());
+        HBox header = Ui.row(12, title, Ui.spacer(), mode);
+        header.getStyleClass().add("header");
+
         navigation.onChange(section -> {
             title.setText(section.title);
             switch (section) {

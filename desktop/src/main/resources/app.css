@@ -160,18 +160,98 @@
     -fx-font-size: 13.5px;
 }
 
-.runtime-label {
+/* Parse mode pill in the header and its drop-down menu. */
+
+.button.mode-pill {
     -fx-background-color: -nfd-card;
+    -fx-background-insets: 0;
     -fx-background-radius: 999;
     -fx-border-color: -nfd-edge;
     -fx-border-radius: 999;
+    -fx-padding: 5 11 5 11;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button.mode-pill:hover, .button.mode-pill.open {
+    -fx-background-color: -nfd-hover;
+    -fx-border-color: -nfd-edge-top;
+}
+
+.theme-light .button.mode-pill:hover, .theme-light .button.mode-pill.open {
+    -fx-background-color: #eceef2;
+    -fx-border-color: #d8dbe0;
+}
+
+.button.mode-pill:focused {
+    -fx-border-color: -color-accent-muted;
+}
+
+.mode-pill-text {
     -fx-text-fill: -color-fg-default;
-    -fx-padding: 5 12 5 10;
     -fx-font-size: 12px;
+}
+
+.mode-pill .mode-chevron {
+    -fx-stroke: -color-fg-muted;
+}
+
+.mode-pill:hover .mode-chevron, .mode-pill.open .mode-chevron {
+    -fx-stroke: -color-fg-default;
 }
 
 .runtime-dot {
     -fx-fill: -color-success-emphasis;
+}
+
+.runtime-dot.online {
+    -fx-fill: -color-accent-emphasis;
+}
+
+.runtime-dot.local {
+    -fx-fill: -color-success-emphasis;
+}
+
+.context-menu.mode-menu {
+    -fx-background-color: -nfd-edge, -nfd-card;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 12, 11;
+    -fx-padding: 6;
+    -fx-effect: dropshadow(gaussian, -nfd-shadow, 18, 0, 0, 4);
+}
+
+.mode-menu .menu-item {
+    -fx-background-radius: 8;
+    -fx-padding: 8 10 8 10;
+}
+
+.mode-menu .menu-item:focused, .mode-menu .menu-item:hover {
+    -fx-background-color: -nfd-hover;
+}
+
+.mode-menu .menu-item.current {
+    -fx-background-color: -color-accent-subtle;
+}
+
+.mode-menu-title {
+    -fx-text-fill: -color-fg-default;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.mode-menu-desc {
+    -fx-text-fill: -color-fg-muted;
+    -fx-font-size: 11.5px;
+    -fx-padding: 0 0 0 15;
+}
+
+.mode-menu-check .line-icon {
+    -fx-stroke: -color-accent-fg;
+    -fx-stroke-width: 2;
+}
+
+.mode-menu .separator:horizontal .line {
+    -fx-border-color: -nfd-divider transparent transparent transparent;
 }
 
 /* Cards: a lighter top edge over the card fill reads as a slight bevel. */

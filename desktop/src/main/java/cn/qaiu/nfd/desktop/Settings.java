@@ -3,6 +3,8 @@ package cn.qaiu.nfd.desktop;
 import atlantafx.base.theme.PrimerDark;
 import atlantafx.base.theme.PrimerLight;
 import javafx.application.Application;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 
 import java.nio.file.Path;
 import java.util.prefs.BackingStoreException;
@@ -34,10 +36,31 @@ final class Settings {
         }
     }
 
+    /** Where share links are parsed; the header pill and the settings page both switch it. */
+    enum ParseMode {
+        LOCAL("本机解析", "链接在本机解析，不会提交给任何服务；支持网盘账号登录"),
+        ONLINE("在线解析", "通过 189.qaiu.top 接口解析，需要自己的 API Key");
+
+        final String label;
+        final String description;
+
+        ParseMode(String label, String description) {
+            this.label = label;
+            this.description = description;
+        }
+    }
+
+    /** Outcome of {@link #switchParseMode}. */
+    enum SwitchResult {
+        SWITCHED, UNCHANGED, NEEDS_API_KEY
+    }
+
     private final Preferences prefs;
+    private final ReadOnlyObjectWrapper<ParseMode> parseMode = new ReadOnlyObjectWrapper<>();
 
     Settings(Preferences prefs) {
         this.prefs = prefs;
+        parseMode.set(currentParseMode());
     }
 
     static Settings load() {
@@ -80,6 +103,32 @@ final class Settings {
         prefs.putBoolean("apiMode", mode);
         prefs.put("apiKey", key == null ? "" : key.trim());
         flush();
+        parseMode.set(currentParseMode());
+    }
+
+    /** Online only counts once a key is saved, matching {@link #effectiveApiKey()}. */
+    ReadOnlyObjectProperty<ParseMode> parseModeProperty() {
+        return parseMode.getReadOnlyProperty();
+    }
+
+    ParseMode parseMode() {
+        return parseMode.get();
+    }
+
+    /** Keeps the saved key; online without a key is refused so parsing never fails silently. */
+    SwitchResult switchParseMode(ParseMode target) {
+        if (target == parseMode()) {
+            return SwitchResult.UNCHANGED;
+        }
+        if (target == ParseMode.ONLINE && apiKey().isBlank()) {
+            return SwitchResult.NEEDS_API_KEY;
+        }
+        api(target == ParseMode.ONLINE, apiKey());
+        return SwitchResult.SWITCHED;
+    }
+
+    private ParseMode currentParseMode() {
+        return effectiveApiKey().isBlank() ? ParseMode.LOCAL : ParseMode.ONLINE;
     }
 
     /** Key handed to the hosted parser, or empty when the hosted API is switched off. */

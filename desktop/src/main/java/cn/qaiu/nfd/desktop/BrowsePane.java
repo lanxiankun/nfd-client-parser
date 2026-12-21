@@ -147,6 +147,11 @@ final class BrowsePane extends VBox {
         getChildren().addAll(input, files);
     }
 
+    /** The privacy hint follows the parse mode picked in the header or in settings. */
+    void parseModeChanged() {
+        linkField.setTooltip(new Tooltip(parseTarget()));
+    }
+
     void setLink(String text) {
         fill(text);
     }
