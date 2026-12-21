@@ -8,6 +8,24 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +108,7 @@ internal fun webLoginUserAgent(login: WebLogin, defaultUserAgent: String?): Stri
     }
 }
 
-private val barButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+private val barButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 internal fun WebLoginDialog(
@@ -162,55 +179,62 @@ internal fun WebLoginDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         BackHandler { goBack() }
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismiss, enabled = !saving, contentPadding = barButtonPadding) {
-                        Text("关闭", maxLines = 1, softWrap = false)
-                    }
-                    Text(
-                        name,
-                        Modifier.weight(1f).padding(horizontal = 4.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    TextButton(
-                        enabled = !saving && !clearing && web != null,
-                        onClick = ::clearLoginInfo,
-                        contentPadding = barButtonPadding,
-                    ) { Text("清除登录", maxLines = 1, softWrap = false) }
-                    TextButton(enabled = !saving && !clearing && web != null, contentPadding = barButtonPadding, onClick = {
-                        val view = web ?: return@TextButton
-                        if (!login.canRead(view.url)) {
-                            error = "请先完成登录并回到网盘主页。"
-                            return@TextButton
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onDismiss, enabled = !saving) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭")
                         }
-                        saving = true
-                        error = ""
-                        notice = ""
-                        if (login.field == "cookie") {
-                            val jar = CookieManager.getInstance()
-                            val cookie = jar.getCookie(login.url)?.takeIf(login::hasSession)
-                            if (cookie != null) jar.flush()
-                            save(view, cookie)
-                        } else {
-                            view.evaluateJavascript(
-                                "location.origin === 'https://yun.123pan.cn' ? localStorage.getItem('authorToken') : null",
-                            ) { reply ->
-                                val token = runCatching { JSONTokener(reply).nextValue() as? String }.getOrNull()
-                                save(view, token?.let(::pan123Token))
+                        Text(
+                            name,
+                            Modifier.weight(1f).padding(end = 6.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        OutlinedButton(
+                            enabled = !saving && !clearing && web != null,
+                            onClick = ::clearLoginInfo,
+                            contentPadding = barButtonPadding,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        ) { Text("清除登录", maxLines = 1, softWrap = false) }
+                        Spacer(Modifier.width(8.dp))
+                        Button(enabled = !saving && !clearing && web != null, contentPadding = barButtonPadding, onClick = {
+                            val view = web ?: return@Button
+                            if (!login.canRead(view.url)) {
+                                error = "请先完成登录并回到网盘主页。"
+                                return@Button
                             }
-                        }
-                    }) { Text(if (saving) "保存中…" else "保存登录", maxLines = 1, softWrap = false) }
+                            saving = true
+                            error = ""
+                            notice = ""
+                            if (login.field == "cookie") {
+                                val jar = CookieManager.getInstance()
+                                val cookie = jar.getCookie(login.url)?.takeIf(login::hasSession)
+                                if (cookie != null) jar.flush()
+                                save(view, cookie)
+                            } else {
+                                view.evaluateJavascript(
+                                    "location.origin === 'https://yun.123pan.cn' ? localStorage.getItem('authorToken') : null",
+                                ) { reply ->
+                                    val token = runCatching { JSONTokener(reply).nextValue() as? String }.getOrNull()
+                                    save(view, token?.let(::pan123Token))
+                                }
+                            }
+                        }) { Text(if (saving) "保存中…" else "保存登录", maxLines = 1, softWrap = false) }
+                    }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (notice.isNotEmpty()) {
-                    Text(notice, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Banner(notice, Icons.Filled.CheckCircle, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 if (error.isNotEmpty()) {
-                    Text(error, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+                    Banner(error, Icons.Filled.Warning, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 }
                 AndroidView(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -246,6 +270,22 @@ internal fun WebLoginDialog(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String, icon: ImageVector, container: Color, content: Color) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = container,
+        contentColor = content,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
