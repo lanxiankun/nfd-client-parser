@@ -141,7 +141,7 @@ final class Ui {
             description.setMinHeight(Region.USE_PREF_SIZE);
             text.getChildren().add(description);
         }
-        text.setMinWidth(150);
+        text.setMinWidth(120);
         HBox.setHgrow(text, Priority.ALWAYS);
         HBox row = new HBox(14);
         row.setAlignment(Pos.CENTER_LEFT);
@@ -153,7 +153,9 @@ final class Ui {
         }
         row.getChildren().add(text);
         if (trailing != null) {
-            if (trailing instanceof Region region && region.getMinWidth() == Region.USE_COMPUTED_SIZE) {
+            // Growable controls (path or key fields) may shrink; fixed ones keep their preferred width.
+            if (trailing instanceof Region region && region.getMinWidth() == Region.USE_COMPUTED_SIZE
+                    && HBox.getHgrow(region) == null) {
                 region.setMinWidth(Region.USE_PREF_SIZE);
             }
             row.getChildren().add(trailing);

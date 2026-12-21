@@ -114,7 +114,6 @@ final class SettingsPane extends BorderPane {
         keepWidth(browse, reset, save);
         HBox dirControls = Ui.row(8, dir, browse, reset);
         HBox.setHgrow(dirControls, Priority.SOMETIMES);
-        dirControls.setMinWidth(300);
         dirControls.setMaxWidth(560);
         return Ui.group(
                 Ui.settingRow(Icons.folder(), "下载目录", "新目录对之后加入的下载生效", dirControls),
@@ -202,7 +201,6 @@ final class SettingsPane extends BorderPane {
         keepWidth(test, save, clear);
         HBox keyControls = Ui.row(8, key, test);
         HBox.setHgrow(keyControls, Priority.SOMETIMES);
-        keyControls.setMinWidth(240);
         keyControls.setMaxWidth(460);
         Label hint = Ui.label("Key 保存在本机设置中，不写入下载任务、日志或解析历史。"
                 + "在线解析不支持填写网盘账号 Cookie，需要登录的网盘请用本机解析。", "muted", "row-desc");
