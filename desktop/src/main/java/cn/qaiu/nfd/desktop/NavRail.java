@@ -2,49 +2,70 @@ package cn.qaiu.nfd.desktop;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.Line;
-import javafx.scene.shape.Shape;
-import javafx.scene.shape.StrokeLineCap;
-import javafx.scene.shape.StrokeLineJoin;
 
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/** Slim left navigation; labels stay upright (unlike {@code TabPane.setSide(LEFT)}). */
+/** Collapsible left navigation: icon and label per page, or icons only when collapsed. */
 final class NavRail extends VBox {
 
-    enum Section { PARSE, DOWNLOAD, HISTORY, SETTINGS }
+    enum Section {
+        PARSE("解析"), DOWNLOAD("下载"), HISTORY("历史"), SETTINGS("设置");
+
+        final String title;
+
+        Section(String title) {
+            this.title = title;
+        }
+    }
 
     private final ToggleGroup group = new ToggleGroup();
     private final Map<Section, ToggleButton> buttons = new EnumMap<>(Section.class);
     private final Label downloadBadge = new Label();
+    private final Label brand = Ui.label("NFD 网盘直链", "nav-brand");
+    private final Button collapse = new Button();
+    private final Consumer<Boolean> onCollapse;
     private Consumer<Section> onChange = section -> {};
     private Section selected = Section.PARSE;
+    private boolean collapsed;
 
-    NavRail() {
+    NavRail(boolean collapsed, Consumer<Boolean> onCollapse) {
+        this.onCollapse = onCollapse == null ? value -> {} : onCollapse;
         getStyleClass().add("nav-rail");
         setFillWidth(true);
-        setAlignment(Pos.TOP_CENTER);
+        setAlignment(Pos.TOP_LEFT);
 
-        ToggleButton parse = item(Section.PARSE, "解析", Icons.search());
-        StackPane download = badged(item(Section.DOWNLOAD, "下载", Icons.download()));
-        ToggleButton history = item(Section.HISTORY, "历史", Icons.history());
+        collapse.setGraphic(Icons.sidebar());
+        collapse.getStyleClass().add("nav-toggle");
+        collapse.setFocusTraversable(true);
+        collapse.setOnAction(event -> {
+            setCollapsed(!this.collapsed);
+            this.onCollapse.accept(this.collapsed);
+        });
+        brand.setMinWidth(0);
+        HBox top = Ui.row(8, collapse, brand);
+        top.getStyleClass().add("nav-top");
+
+        ToggleButton parse = item(Section.PARSE, Icons.search());
+        StackPane download = badged(item(Section.DOWNLOAD, Icons.download()));
+        ToggleButton history = item(Section.HISTORY, Icons.history());
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
-        ToggleButton settings = item(Section.SETTINGS, "设置", Icons.settings());
-        getChildren().addAll(parse, download, history, spacer, settings);
+        ToggleButton settings = item(Section.SETTINGS, Icons.settings());
+        getChildren().addAll(top, slot(parse), download, slot(history), spacer, slot(settings));
 
         group.selectedToggleProperty().addListener((observable, was, now) -> {
             if (now == null) {
@@ -59,6 +80,7 @@ final class NavRail extends VBox {
             onChange.accept(next);
         });
         group.selectToggle(parse);
+        setCollapsed(collapsed);
     }
 
     void onChange(Consumer<Section> onChange) {
@@ -88,16 +110,50 @@ final class NavRail extends VBox {
         downloadBadge.setManaged(true);
     }
 
-    private ToggleButton item(Section section, String text, Node icon) {
-        ToggleButton button = new ToggleButton(text, icon);
+    private void setCollapsed(boolean value) {
+        collapsed = value;
+        getStyleClass().remove("collapsed");
+        if (value) {
+            getStyleClass().add("collapsed");
+        }
+        brand.setVisible(!value);
+        brand.setManaged(!value);
+        collapse.setTooltip(new Tooltip(value ? "展开侧边栏" : "收起侧边栏"));
+        for (Map.Entry<Section, ToggleButton> entry : buttons.entrySet()) {
+            ToggleButton button = entry.getValue();
+            button.setContentDisplay(value ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT);
+            button.setAlignment(value ? Pos.CENTER : Pos.CENTER_LEFT);
+            button.setTooltip(value ? new Tooltip(entry.getKey().title) : null);
+        }
+        StackPane.setAlignment(downloadBadge, value ? Pos.TOP_RIGHT : Pos.CENTER_RIGHT);
+        StackPane.setMargin(downloadBadge, value ? new Insets(3, 3, 0, 0) : new Insets(0, 12, 0, 0));
+    }
+
+    private ToggleButton item(Section section, Node icon) {
+        ToggleButton button = new ToggleButton(section.title, icon);
         button.setToggleGroup(group);
         button.getStyleClass().add("nav-item");
-        button.setContentDisplay(ContentDisplay.TOP);
-        button.setAlignment(Pos.CENTER);
+        button.setGraphicTextGap(12);
         button.setMaxWidth(Double.MAX_VALUE);
         button.setFocusTraversable(true);
         buttons.put(section, button);
         return button;
+    }
+
+    /** Wraps an item with the accent bar that marks the selected page. */
+    private static StackPane slot(ToggleButton button, Node... extra) {
+        Region indicator = new Region();
+        indicator.getStyleClass().add("nav-indicator");
+        indicator.setMouseTransparent(true);
+        indicator.visibleProperty().bind(button.selectedProperty());
+        indicator.setManaged(false);
+        StackPane stack = new StackPane(button, indicator);
+        stack.getChildren().addAll(extra);
+        stack.getStyleClass().add("nav-item-slot");
+        indicator.layoutYProperty().bind(stack.heightProperty().subtract(18).divide(2));
+        indicator.setLayoutX(-9);
+        indicator.resize(3, 18);
+        return stack;
     }
 
     private StackPane badged(ToggleButton button) {
@@ -105,11 +161,7 @@ final class NavRail extends VBox {
         downloadBadge.setMouseTransparent(true);
         downloadBadge.setVisible(false);
         downloadBadge.setManaged(false);
-        StackPane.setAlignment(downloadBadge, Pos.TOP_RIGHT);
-        StackPane.setMargin(downloadBadge, new Insets(2, 2, 0, 0));
-        StackPane stack = new StackPane(button, downloadBadge);
-        stack.getStyleClass().add("nav-item-slot");
-        return stack;
+        return slot(button, downloadBadge);
     }
 
     private Section sectionOf(javafx.scene.control.Toggle toggle) {
@@ -119,63 +171,5 @@ final class NavRail extends VBox {
             }
         }
         return null;
-    }
-
-    /** Stroke icons so the rail does not depend on a symbol font. */
-    private static final class Icons {
-        private Icons() {
-        }
-
-        static Node search() {
-            Circle lens = new Circle(9, 9, 6.4);
-            Line handle = new Line(13.8, 13.8, 18.2, 18.2);
-            return icon(lens, handle);
-        }
-
-        static Node download() {
-            Line shaft = new Line(11, 3.5, 11, 13);
-            Line left = new Line(11, 14.2, 6.4, 9.6);
-            Line right = new Line(11, 14.2, 15.6, 9.6);
-            Line base = new Line(5, 18.2, 17, 18.2);
-            Line lipL = new Line(5, 18.2, 5, 15.4);
-            Line lipR = new Line(17, 18.2, 17, 15.4);
-            return icon(shaft, left, right, base, lipL, lipR);
-        }
-
-        static Node history() {
-            Circle face = new Circle(11, 11, 8);
-            Line hour = new Line(11, 11, 11, 6.5);
-            Line minute = new Line(11, 11, 15.2, 13.2);
-            return icon(face, hour, minute);
-        }
-
-        static Node settings() {
-            Node[] parts = new Node[10];
-            parts[0] = new Circle(11, 11, 3.4);
-            parts[1] = new Circle(11, 11, 6);
-            for (int i = 0; i < 8; i++) {
-                double angle = Math.toRadians(i * 45);
-                parts[i + 2] = new Line(
-                        11 + Math.cos(angle) * 7.1, 11 + Math.sin(angle) * 7.1,
-                        11 + Math.cos(angle) * 10.1, 11 + Math.sin(angle) * 10.1);
-            }
-            return icon(parts);
-        }
-
-        private static Node icon(Node... parts) {
-            Group group = new Group();
-            for (Node part : parts) {
-                if (part instanceof Shape shape) {
-                    shape.getStyleClass().add("nav-icon");
-                    shape.setFill(null);
-                    shape.setStrokeWidth(1.7);
-                    shape.setStrokeLineCap(StrokeLineCap.ROUND);
-                    shape.setStrokeLineJoin(StrokeLineJoin.ROUND);
-                }
-                group.getChildren().add(part);
-            }
-            group.setMouseTransparent(true);
-            return group;
-        }
     }
 }

@@ -55,7 +55,7 @@ final class TasksPane extends VBox {
 
         summary.setMinWidth(0);
         HBox toolbar = Ui.row(8,
-                Ui.label("下载", "card-title"), summary, Ui.spacer(),
+                Ui.label("任务列表", "card-title"), summary, Ui.spacer(),
                 Ui.button("全部暂停", null, manager::pauseAll),
                 Ui.button("全部继续", "继续已暂停和失败的任务", manager::resumeAll),
                 Ui.button("清除已完成", "只移除记录，不删除文件", manager::clearFinished),

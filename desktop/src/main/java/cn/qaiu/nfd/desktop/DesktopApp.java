@@ -26,6 +26,7 @@ import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -75,9 +76,13 @@ public final class DesktopApp extends Application {
         browse = new BrowsePane(io, this::enqueue, settings::downloadDir, status, history);
         tasks = new TasksPane(manager, settings::downloadDir, status);
 
-        Label title = Ui.label("NFD 网盘直链", "title");
-        HBox header = Ui.row(12, title, Ui.spacer(),
-                Ui.label(ApiSettings.enabled() ? "在线解析" : "本机解析", "runtime-label"));
+        Label title = Ui.label(NavRail.Section.PARSE.title, "title");
+        Circle runtimeDot = new Circle(3.5);
+        runtimeDot.getStyleClass().add("runtime-dot");
+        Label runtime = Ui.label(ApiSettings.enabled() ? "在线解析" : "本机解析", "runtime-label");
+        runtime.setGraphic(runtimeDot);
+        runtime.setGraphicTextGap(7);
+        HBox header = Ui.row(12, title, Ui.spacer(), runtime);
         header.getStyleClass().add("header");
 
         HistoryPane historyPane = new HistoryPane(history, item -> {
@@ -86,8 +91,9 @@ public final class DesktopApp extends Application {
         }, status);
         SettingsPane settingsPane = new SettingsPane(settings, manager, auths, status);
         StackPane pages = new StackPane(browse);
-        navigation = new NavRail();
+        navigation = new NavRail(settings.navCollapsed(), settings::navCollapsed);
         navigation.onChange(section -> {
+            title.setText(section.title);
             switch (section) {
                 case PARSE -> pages.getChildren().setAll(browse);
                 case DOWNLOAD -> pages.getChildren().setAll(tasks);
@@ -98,12 +104,14 @@ public final class DesktopApp extends Application {
                 case SETTINGS -> pages.getChildren().setAll(settingsPane);
             }
         });
-        BorderPane.setMargin(pages, new Insets(0, 16, 0, 16));
-        BorderPane.setMargin(status, new Insets(4, 16, 12, 16));
+        BorderPane.setMargin(pages, new Insets(0, 24, 0, 24));
+        BorderPane.setMargin(status, new Insets(12, 24, 16, 24));
 
         BorderPane body = new BorderPane(pages, header, null, status, null);
+        body.getStyleClass().add("canvas");
         BorderPane root = new BorderPane(body, null, null, null, navigation);
         root.getStyleClass().add("app");
+        Ui.themed(root);
         List<String> installedFonts = Font.getFamilies();
         if (System.getProperty("os.name", "").startsWith("Mac") && installedFonts.contains("Hiragino Sans GB")) {
             root.getStyleClass().add("mac-chinese");

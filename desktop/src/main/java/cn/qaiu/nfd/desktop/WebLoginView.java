@@ -2,7 +2,6 @@ package cn.qaiu.nfd.desktop;
 
 import cn.qaiu.nfd.share.WebLogin;
 import javafx.concurrent.Worker;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
@@ -82,14 +81,18 @@ final class WebLoginView extends BorderPane {
             }
         });
 
-        Button close = Ui.button("关闭", "关闭网页登录", this::close);
-        Label title = Ui.label(name, "web-login-title");
+        Button close = Ui.withIcon(Ui.button("关闭", "关闭网页登录", this::close), Icons.close());
+        close.getStyleClass().add("flat");
+        Label title = Ui.label(name + "登录", "web-login-title");
+        title.setMinWidth(0);
         title.setMaxWidth(Double.MAX_VALUE);
         title.setAlignment(Pos.CENTER);
         HBox.setHgrow(title, Priority.ALWAYS);
-        Button clearButton = Ui.button("清除登录信息",
-                "只清除本窗口内置浏览器的 Cookie 和本地存储，不退出网盘账号，不影响其他浏览器", this::clearLoginInfo);
-        Button saveButton = Ui.accent(Ui.button("保存登录", "从已登录的网盘主页读取 Cookie 或 Token", this::save));
+        Button clearButton = Ui.withIcon(Ui.button("清除登录信息",
+                "只清除本窗口内置浏览器的 Cookie 和本地存储，不退出网盘账号，不影响其他浏览器", this::clearLoginInfo),
+                Icons.eraser());
+        Button saveButton = Ui.withIcon(Ui.accent(Ui.button("保存登录", "从已登录的网盘主页读取 Cookie 或 Token", this::save)),
+                Icons.save());
         HBox toolbar = Ui.row(8, close, title, clearButton, saveButton);
         toolbar.getStyleClass().add("web-login-toolbar");
 
@@ -97,28 +100,37 @@ final class WebLoginView extends BorderPane {
         address.setFocusTraversable(false);
         address.getStyleClass().add("web-login-address");
         address.setPromptText("https://");
+        HBox.setHgrow(address, Priority.ALWAYS);
+        HBox addressBar = Ui.row(6, Icons.lock(), address);
+        addressBar.getStyleClass().add("web-login-address-bar");
 
+        error.setGraphic(Icons.alert());
+        error.getStyleClass().add("notice");
         error.setWrapText(true);
+        error.setMaxWidth(Double.MAX_VALUE);
         error.setManaged(false);
         error.setVisible(false);
 
         String credentialLabel = "token".equals(login.field()) ? "Token" : "Cookie";
-        hint = Ui.label("登录完成后回到网盘主页，点「保存登录」即可自动获取 " + credentialLabel + "。", "muted");
+        hint = Ui.label("登录完成后回到网盘主页，点「保存登录」即可自动获取 " + credentialLabel + "。",
+                "notice", "web-login-hint");
+        hint.setGraphic(Icons.info());
         hint.setWrapText(true);
         hint.setMinHeight(Region.USE_PREF_SIZE);
         hint.setMaxWidth(Double.MAX_VALUE);
-        hint.setPadding(new Insets(8, 12, 8, 12));
         defaultHint = hint.getText();
 
         view.setMinHeight(200);
         view.setContextMenuEnabled(true);
         VBox.setVgrow(view, Priority.ALWAYS);
 
-        VBox chrome = new VBox(6, toolbar, address, error);
-        chrome.setPadding(new Insets(8, 12, 0, 12));
+        VBox chrome = new VBox(10, toolbar, addressBar, error);
+        chrome.getStyleClass().add("web-login-chrome");
+        VBox footer = new VBox(hint);
+        footer.getStyleClass().add("web-login-footer");
         setTop(chrome);
         setCenter(view);
-        setBottom(hint);
+        setBottom(footer);
         getStyleClass().add("web-login");
     }
 
@@ -134,6 +146,7 @@ final class WebLoginView extends BorderPane {
         window.initModality(Modality.WINDOW_MODAL);
         window.setTitle(name + "登录");
         setStyle(owner.getScene().getRoot().getStyle());
+        Ui.themed(this);
         Scene scene = new Scene(this);
         scene.getStylesheets().add(Ui.STYLESHEET);
         window.setScene(scene);
@@ -232,6 +245,10 @@ final class WebLoginView extends BorderPane {
         engine.setJavaScriptEnabled(true);
         if (loaded) {
             hint.setText(WebLogin.WEB_LOGIN_CLEARED_MESSAGE);
+            hint.setGraphic(Icons.check());
+            if (!hint.getStyleClass().contains("success")) {
+                hint.getStyleClass().add("success");
+            }
         } else {
             Throwable failure = engine.getLoadWorker().getException();
             showError("页面加载失败" + (failure == null || failure.getMessage() == null
@@ -269,6 +286,8 @@ final class WebLoginView extends BorderPane {
         }
         clearError();
         hint.setText(defaultHint);
+        hint.setGraphic(Icons.info());
+        hint.getStyleClass().remove("success");
         if ("token".equals(login.field())) {
             Object value;
             try {
