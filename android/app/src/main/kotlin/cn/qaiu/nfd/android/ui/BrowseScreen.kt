@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -177,7 +175,7 @@ private fun EntryRow(entry: Entry, selected: Boolean, viewModel: MainViewModel) 
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TypeBadge(entry)
+        FileTypeIcon(entry.kind)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(entry.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -189,20 +187,6 @@ private fun EntryRow(entry: Entry, selected: Boolean, viewModel: MainViewModel) 
         } else {
             Checkbox(checked = selected, onCheckedChange = { viewModel.toggle(entry) })
             TextButton(onClick = { viewModel.download(listOf(entry)) }) { Text("下载") }
-        }
-    }
-}
-
-@Composable
-private fun TypeBadge(entry: Entry) {
-    val label = if (entry.folder) "DIR" else entry.fileName.substringAfterLast('.', "").take(4).uppercase().ifBlank { "FILE" }
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (entry.folder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.size(width = 44.dp, height = 32.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -38,20 +38,47 @@ import java.util.Map;
 /** Settings as grouped cards: downloads, online parsing, drive accounts, appearance and about. */
 final class SettingsPane extends BorderPane {
 
+    private final VBox page;
+    private final ScrollPane scroll;
+    private final Node apiSection = Ui.section("在线解析");
+    private final PasswordField apiKey = new PasswordField();
+
     SettingsPane(Settings settings, DownloadManager manager, AuthStore auths, Ui.StatusBar status) {
-        VBox page = new VBox(8,
+        page = new VBox(8,
                 Ui.section("下载"), downloadGroup(settings, manager, status),
                 Ui.section("网盘账号"), accountsGroup(auths, () -> status.info("网盘登录信息已更新，重新解析后生效")),
-                Ui.section("在线解析"), apiGroup(settings, status),
+                apiSection, apiGroup(settings, status),
                 Ui.section("外观"), appearanceGroup(settings),
                 Ui.section("其他"), aboutGroup());
         page.getStyleClass().add("settings-page");
-        ScrollPane scroll = new ScrollPane(page);
+        scroll = new ScrollPane(page);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.getStyleClass().add("page-scroll");
         setCenter(scroll);
         getStyleClass().add("settings-pane");
+    }
+
+    /** Scrolls to the online parsing group and focuses the key, e.g. when online was picked without one. */
+    void revealApi() {
+        revealApi(6);
+    }
+
+    /** A page that was just put on screen gets its viewport a pulse or two later, so retry until it has one. */
+    private void revealApi(int attempts) {
+        Platform.runLater(() -> {
+            applyCss();
+            layout();
+            double viewport = scroll.getViewportBounds().getHeight();
+            if (viewport <= 0 && attempts > 0) {
+                revealApi(attempts - 1);
+                return;
+            }
+            double room = page.getHeight() - viewport;
+            double top = apiSection.getBoundsInParent().getMinY();
+            scroll.setVvalue(room <= 0 ? 0 : Math.min(1, top / room));
+            apiKey.requestFocus();
+        });
     }
 
     private Node downloadGroup(Settings settings, DownloadManager manager, Ui.StatusBar status) {
@@ -125,10 +152,10 @@ final class SettingsPane extends BorderPane {
     }
 
     /** Hosted parser at 189.qaiu.top: the key belongs to the user and never leaves this machine. */
-    private static Node apiGroup(Settings settings, Ui.StatusBar status) {
+    private Node apiGroup(Settings settings, Ui.StatusBar status) {
         ToggleSwitch use = new ToggleSwitch();
-        use.setSelected(settings.apiMode());
-        PasswordField key = new PasswordField();
+        use.setSelected(settings.parseMode() == Settings.ParseMode.ONLINE);
+        PasswordField key = apiKey;
         key.setPrefColumnCount(26);
         key.setMinWidth(120);
         HBox.setHgrow(key, Priority.ALWAYS);
@@ -196,6 +223,12 @@ final class SettingsPane extends BorderPane {
             key.setPromptText("粘贴 API Key");
             state.setText("已清除");
             status.info("已清除 API Key，恢复本机解析");
+        });
+
+        settings.parseModeProperty().addListener((observable, before, after) -> {
+            use.setSelected(after == Settings.ParseMode.ONLINE);
+            state.setText(after == Settings.ParseMode.ONLINE ? "在线解析已开启"
+                    : settings.apiKey().isBlank() ? "未配置 Key" : "已配置 Key，当前为本机解析");
         });
 
         keepWidth(test, save, clear);

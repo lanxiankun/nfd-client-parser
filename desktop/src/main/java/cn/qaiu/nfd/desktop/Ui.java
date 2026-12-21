@@ -20,6 +20,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 final class Ui {
@@ -45,7 +46,12 @@ final class Ui {
 
     private static void applyTheme(Parent root, Settings.Appearance appearance) {
         root.getStyleClass().removeAll("theme-dark", "theme-light");
-        root.getStyleClass().add(appearance == Settings.Appearance.DARK ? "theme-dark" : "theme-light");
+        root.getStyleClass().add(themeClass(appearance));
+    }
+
+    /** Popups do not inherit the window's theme class, so they carry it themselves. */
+    static String themeClass(Settings.Appearance appearance) {
+        return appearance == Settings.Appearance.DARK ? "theme-dark" : "theme-light";
     }
 
     static Button button(String text, String tooltip, Runnable action) {
@@ -74,6 +80,9 @@ final class Ui {
         alert.getDialogPane().getStylesheets().add(STYLESHEET);
         alert.getDialogPane().getStyleClass().add("nfd-dialog");
         applyTheme(alert.getDialogPane(), APPEARANCE.get());
+        if (alert.getDialogPane().getScene().getWindow() instanceof Stage dialog) {
+            Branding.apply(dialog);
+        }
         if (owner != null && owner.getScene() != null) {
             alert.getDialogPane().setStyle(owner.getScene().getRoot().getStyle());
         }

@@ -49,6 +49,16 @@ APK 在 `android/app/build/outputs/apk/release/`，守护进程压缩包在 `and
 
 解析器版本分别配置在 [desktop/pom.xml](../desktop/pom.xml) 的 `parser.version` 和 [Android 版本目录](../android/gradle/libs.versions.toml) 的 `parser`。升级解析器时同步更新两处，CI 会检查版本一致并运行测试。
 
+## 应用图标
+
+桌面端窗口与安装包图标（`.ico`、`.icns`、`.png`）、侧边栏 Logo 和 Android 启动图标都由 [docs/assets/nfd-client-logo.png](assets/nfd-client-logo.png) 中的小紫云图形生成。更换原图后运行一次并提交生成的文件：
+
+```bash
+python3 desktop/scripts/generate-icons.py   # 需要 Pillow
+```
+
+目录列表的文件类型由 `core` 模块的 `FileKind` 按扩展名判断，桌面端和 Android 端共用；两端图标使用同一组路径与颜色（`FileIcons.java`、`FileTypeIcon.kt`）。
+
 ## 验证
 
 | 目标 | 主要验证 |
