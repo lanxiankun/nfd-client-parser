@@ -29,21 +29,19 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qaiu.nfd.android.runtime.ParserService
 import cn.qaiu.nfd.android.termux.TermuxBridge
 import cn.qaiu.nfd.android.ui.BrowseScreen
 import cn.qaiu.nfd.android.ui.ConnectionChip
 import cn.qaiu.nfd.android.ui.HistoryScreen
+import cn.qaiu.nfd.android.ui.NfdTheme
 import cn.qaiu.nfd.android.ui.SetupScreen
 import cn.qaiu.nfd.android.ui.TasksScreen
 
@@ -146,7 +144,7 @@ private fun App(viewModel: MainViewModel, startDaemon: () -> Unit, startBootstra
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NFD 网盘直链") },
+                title = { Text("NFD 网盘直链", fontWeight = FontWeight.Bold) },
                 actions = { ConnectionChip(state.connection) { viewModel.select(Tab.SETUP) } },
             )
         },
@@ -193,14 +191,4 @@ private fun App(viewModel: MainViewModel, startDaemon: () -> Unit, startBootstra
             }
         }
     }
-}
-
-@Composable
-private fun NfdTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val brand = Color(0xFF1E6FD9)
-    MaterialTheme(
-        colorScheme = if (dark) darkColorScheme(primary = Color(0xFF8AB8FF)) else lightColorScheme(primary = brand),
-        content = content,
-    )
 }

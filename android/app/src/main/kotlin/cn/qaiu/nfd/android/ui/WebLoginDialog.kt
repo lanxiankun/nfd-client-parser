@@ -4,10 +4,30 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +35,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -71,6 +92,24 @@ private val chromeVersion = Regex("Chrome/[0-9.]+")
 internal fun pan123Token(value: String): String? =
     value.trim().removePrefix("Bearer ").takeIf { it.length <= 8192 && jwt.matches(it) }
 
+internal const val WEB_LOGIN_CLEARED_MESSAGE = "已清除内置浏览器登录信息，不影响其他浏览器"
+
+/**
+ * 123 serves its desktop layout (min-width 1200px) to desktop browsers, which collapses to a blank
+ * main area in a phone-width WebView after login. Use a mobile Chrome UA for 123 only; Quark and UC
+ * keep the desktop UA. The `; wv` marker is dropped so sites do not treat the page as an embedded WebView.
+ */
+internal fun webLoginUserAgent(login: WebLogin, defaultUserAgent: String?): String {
+    val chrome = defaultUserAgent?.let { chromeVersion.find(it)?.value } ?: "Chrome/131.0.0.0"
+    return if (login == WebLogin.PAN123) {
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Mobile Safari/537.36"
+    } else {
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
+    }
+}
+
+private val barButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 internal fun WebLoginDialog(
     name: String,
@@ -81,11 +120,40 @@ internal fun WebLoginDialog(
     var web by remember(login) { mutableStateOf<WebView?>(null) }
     var error by remember(login) { mutableStateOf("") }
     var saving by remember(login) { mutableStateOf(false) }
+    var notice by remember(login) { mutableStateOf("") }
+    var clearing by remember(login) { mutableStateOf(false) }
 
     fun goBack() {
         if (saving) return
         val view = web
         if (view?.canGoBack() == true) view.goBack() else onDismiss()
+    }
+
+    // Clears only this app's built-in WebView state. Never calls a provider logout endpoint,
+    // so sessions in other browsers stay valid, and saved account credentials are untouched.
+    fun clearLoginInfo() {
+        val view = web ?: return
+        if (saving || clearing) return
+        clearing = true
+        error = ""
+        notice = ""
+        val jar = CookieManager.getInstance()
+        jar.removeAllCookies {
+            jar.flush()
+            view.post {
+                if (web !== view) {
+                    clearing = false
+                    return@post
+                }
+                WebStorage.getInstance().deleteAllData()
+                view.clearCache(true)
+                view.clearHistory()
+                view.stopLoading()
+                view.loadUrl(login.url)
+                clearing = false
+                notice = WEB_LOGIN_CLEARED_MESSAGE
+            }
+        }
     }
 
     fun save(view: WebView, credential: String?) {
@@ -111,36 +179,62 @@ internal fun WebLoginDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         BackHandler { goBack() }
-        Surface(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    TextButton(onClick = onDismiss, enabled = !saving) { Text("关闭") }
-                    Text(name, Modifier.weight(1f).padding(top = 12.dp))
-                    TextButton(enabled = !saving && web != null, onClick = {
-                        val view = web ?: return@TextButton
-                        if (!login.canRead(view.url)) {
-                            error = "请先完成登录并回到网盘主页。"
-                            return@TextButton
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onDismiss, enabled = !saving) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭")
                         }
-                        saving = true
-                        error = ""
-                        if (login.field == "cookie") {
-                            val jar = CookieManager.getInstance()
-                            val cookie = jar.getCookie(login.url)?.takeIf(login::hasSession)
-                            if (cookie != null) jar.flush()
-                            save(view, cookie)
-                        } else {
-                            view.evaluateJavascript(
-                                "location.origin === 'https://yun.123pan.cn' ? localStorage.getItem('authorToken') : null",
-                            ) { reply ->
-                                val token = runCatching { JSONTokener(reply).nextValue() as? String }.getOrNull()
-                                save(view, token?.let(::pan123Token))
+                        Text(
+                            name,
+                            Modifier.weight(1f).padding(end = 6.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        OutlinedButton(
+                            enabled = !saving && !clearing && web != null,
+                            onClick = ::clearLoginInfo,
+                            contentPadding = barButtonPadding,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        ) { Text("清除登录", maxLines = 1, softWrap = false) }
+                        Spacer(Modifier.width(8.dp))
+                        Button(enabled = !saving && !clearing && web != null, contentPadding = barButtonPadding, onClick = {
+                            val view = web ?: return@Button
+                            if (!login.canRead(view.url)) {
+                                error = "请先完成登录并回到网盘主页。"
+                                return@Button
                             }
-                        }
-                    }) { Text(if (saving) "保存中…" else "保存登录") }
+                            saving = true
+                            error = ""
+                            notice = ""
+                            if (login.field == "cookie") {
+                                val jar = CookieManager.getInstance()
+                                val cookie = jar.getCookie(login.url)?.takeIf(login::hasSession)
+                                if (cookie != null) jar.flush()
+                                save(view, cookie)
+                            } else {
+                                view.evaluateJavascript(
+                                    "location.origin === 'https://yun.123pan.cn' ? localStorage.getItem('authorToken') : null",
+                                ) { reply ->
+                                    val token = runCatching { JSONTokener(reply).nextValue() as? String }.getOrNull()
+                                    save(view, token?.let(::pan123Token))
+                                }
+                            }
+                        }) { Text(if (saving) "保存中…" else "保存登录", maxLines = 1, softWrap = false) }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (notice.isNotEmpty()) {
+                    Banner(notice, Icons.Filled.CheckCircle, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 if (error.isNotEmpty()) {
-                    Text(error, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
+                    Banner(error, Icons.Filled.Warning, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 }
                 AndroidView(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -151,8 +245,7 @@ internal fun WebLoginDialog(
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            val chrome = chromeVersion.find(settings.userAgentString)?.value ?: "Chrome/131.0.0.0"
-                            settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
+                            settings.userAgentString = webLoginUserAgent(login, settings.userAgentString)
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
                             settings.builtInZoomControls = true
@@ -177,6 +270,22 @@ internal fun WebLoginDialog(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String, icon: ImageVector, container: Color, content: Color) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = container,
+        contentColor = content,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

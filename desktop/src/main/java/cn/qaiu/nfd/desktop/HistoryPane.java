@@ -124,7 +124,8 @@ final class HistoryPane extends VBox {
         delete.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
 
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(table, Ui.row(8, Ui.label("失败的记录可悬停查看原因", "muted"), Ui.spacer(),
+        getChildren().addAll(Ui.row(8, Ui.label("解析记录", "card-title"),
+                        Ui.label("只保存在本机，双击一行重新解析", "muted")), table, Ui.row(8, Ui.label("失败的记录可悬停查看原因", "muted"), Ui.spacer(),
                 clear, delete, again));
         getStyleClass().add("card");
     }

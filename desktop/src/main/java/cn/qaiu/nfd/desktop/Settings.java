@@ -25,6 +25,7 @@ final class Settings {
 
         void apply() {
             Application.setUserAgentStylesheet(stylesheet);
+            Ui.APPEARANCE.set(this);
         }
 
         @Override
@@ -94,12 +95,22 @@ final class Settings {
         prefs.put("lastLink", link == null ? "" : link);
     }
 
+    /** Dark unless the user picked light. */
     Appearance appearance() {
-        return "dark".equals(prefs.get("appearance", "")) ? Appearance.DARK : Appearance.LIGHT;
+        return "light".equals(prefs.get("appearance", "")) ? Appearance.LIGHT : Appearance.DARK;
     }
 
     void appearance(Appearance appearance) {
         prefs.put("appearance", appearance == Appearance.DARK ? "dark" : "light");
+        flush();
+    }
+
+    boolean navCollapsed() {
+        return prefs.getBoolean("navCollapsed", false);
+    }
+
+    void navCollapsed(boolean collapsed) {
+        prefs.putBoolean("navCollapsed", collapsed);
         flush();
     }
 

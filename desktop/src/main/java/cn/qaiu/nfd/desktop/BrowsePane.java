@@ -77,7 +77,7 @@ final class BrowsePane extends VBox {
 
     BrowsePane(ExecutorService io, Consumer<List<DownloadRequest>> enqueue, Supplier<Path> downloadDir,
                Ui.StatusBar status, ParseHistory history) {
-        super(10);
+        super(14);
         this.io = io;
         this.enqueue = enqueue;
         this.downloadDir = downloadDir;
@@ -85,6 +85,7 @@ final class BrowsePane extends VBox {
         this.history = history;
 
         linkField.setPromptText("粘贴分享链接或整段分享文本，回车解析");
+        linkField.getStyleClass().add("hero-input");
         linkField.setTooltip(new Tooltip(parseTarget()));
         HBox.setHgrow(linkField, Priority.ALWAYS);
         linkField.setOnAction(event -> parse());
@@ -101,12 +102,13 @@ final class BrowsePane extends VBox {
                 fill(text);
             }
         });
-        Label linkLabel = Ui.label("分享链接");
+        Ui.withIcon(parseButton, Icons.search());
+        Label linkLabel = Ui.label("分享链接", "field-label");
         linkLabel.setLabelFor(linkField);
-        Label passwordLabel = Ui.label("提取码");
+        Label passwordLabel = Ui.label("提取码", "field-label");
         passwordLabel.setLabelFor(passwordField);
-        VBox input = new VBox(8, Ui.row(8, linkLabel, linkField, paste),
-                Ui.row(8, passwordLabel, passwordField, parseButton, directButton, busy));
+        VBox input = new VBox(10, Ui.row(10, linkLabel, linkField, paste),
+                Ui.row(10, passwordLabel, passwordField, parseButton, directButton, busy));
 
         upButton = Ui.button("上一级", null, this::up);
         upButton.setDisable(true);
@@ -133,8 +135,11 @@ final class BrowsePane extends VBox {
         noteLabel.managedProperty().bind(noteLabel.visibleProperty());
         noteLabel.setVisible(false);
         VBox.setVgrow(table, Priority.ALWAYS);
-        getChildren().addAll(input, nav, noteLabel, table, actions);
-        getStyleClass().add("card");
+        input.getStyleClass().addAll("card", "input-card");
+        VBox files = new VBox(10, nav, noteLabel, table, actions);
+        files.getStyleClass().addAll("card", "list-card");
+        VBox.setVgrow(files, Priority.ALWAYS);
+        getChildren().addAll(input, files);
     }
 
     void setLink(String text) {

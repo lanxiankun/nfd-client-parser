@@ -2,7 +2,6 @@ package cn.qaiu.nfd.desktop;
 
 import cn.qaiu.nfd.share.WebLogin;
 import javafx.concurrent.Worker;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
@@ -41,10 +40,18 @@ final class WebLoginView extends BorderPane {
     private final WebEngine engine = view.getEngine();
     private final TextField address = new TextField();
     private final Label error = Ui.label("", "error-text");
+    private final Label hint;
+    private final String defaultHint;
     private final CookieHandler previous;
     private final CookieManager cookies;
     private Stage window;
+    private boolean clearing;
+    private boolean reloadAfterClear;
+    private boolean clearLoadStarted;
+    private boolean credentialStorageCleared;
     private boolean closed;
+    private Button clearButton;
+    private Button saveButton;
 
     WebLoginView(WebLogin login, String name, CredentialSaver credentialSaver) {
         this.login = login;
@@ -66,6 +73,10 @@ final class WebLoginView extends BorderPane {
             if (closed) {
                 return;
             }
+            if (clearing) {
+                onClearLoadState(state);
+                return;
+            }
             if (state == Worker.State.FAILED) {
                 Throwable failure = engine.getLoadWorker().getException();
                 showError("页面加载失败" + (failure == null || failure.getMessage() == null
@@ -73,40 +84,56 @@ final class WebLoginView extends BorderPane {
             }
         });
 
-        Button close = Ui.button("关闭", "关闭网页登录", this::close);
-        Label title = Ui.label(name, "web-login-title");
+        Button close = Ui.withIcon(Ui.button("关闭", "关闭网页登录", this::close), Icons.close());
+        close.getStyleClass().add("flat");
+        Label title = Ui.label(name + "登录", "web-login-title");
+        title.setMinWidth(0);
         title.setMaxWidth(Double.MAX_VALUE);
         title.setAlignment(Pos.CENTER);
         HBox.setHgrow(title, Priority.ALWAYS);
-        Button saveButton = Ui.accent(Ui.button("保存登录", "从已登录的网盘主页读取 Cookie 或 Token", this::save));
-        HBox toolbar = Ui.row(8, close, title, saveButton);
+        clearButton = Ui.withIcon(Ui.button("清除登录信息",
+                "只清除本窗口内置浏览器的 Cookie 和本地存储，不退出网盘账号，不影响其他浏览器", this::clearLoginInfo),
+                Icons.eraser());
+        saveButton = Ui.withIcon(Ui.accent(Ui.button("保存登录", "从已登录的网盘主页读取 Cookie 或 Token", this::save)),
+                Icons.save());
+        HBox toolbar = Ui.row(8, close, title, clearButton, saveButton);
         toolbar.getStyleClass().add("web-login-toolbar");
 
         address.setEditable(false);
         address.setFocusTraversable(false);
         address.getStyleClass().add("web-login-address");
         address.setPromptText("https://");
+        HBox.setHgrow(address, Priority.ALWAYS);
+        HBox addressBar = Ui.row(6, Icons.lock(), address);
+        addressBar.getStyleClass().add("web-login-address-bar");
 
+        error.setGraphic(Icons.alert());
+        error.getStyleClass().add("notice");
         error.setWrapText(true);
+        error.setMaxWidth(Double.MAX_VALUE);
         error.setManaged(false);
         error.setVisible(false);
 
         String credentialLabel = "token".equals(login.field()) ? "Token" : "Cookie";
-        Label hint = Ui.label("登录完成后回到网盘主页，点「保存登录」即可自动获取 " + credentialLabel + "。", "muted");
+        hint = Ui.label("登录完成后回到网盘主页，点「保存登录」即可自动获取 " + credentialLabel + "。",
+                "notice", "web-login-hint");
+        hint.setGraphic(Icons.info());
         hint.setWrapText(true);
         hint.setMinHeight(Region.USE_PREF_SIZE);
         hint.setMaxWidth(Double.MAX_VALUE);
-        hint.setPadding(new Insets(8, 12, 8, 12));
+        defaultHint = hint.getText();
 
         view.setMinHeight(200);
         view.setContextMenuEnabled(true);
         VBox.setVgrow(view, Priority.ALWAYS);
 
-        VBox chrome = new VBox(6, toolbar, address, error);
-        chrome.setPadding(new Insets(8, 12, 0, 12));
+        VBox chrome = new VBox(10, toolbar, addressBar, error);
+        chrome.getStyleClass().add("web-login-chrome");
+        VBox footer = new VBox(hint);
+        footer.getStyleClass().add("web-login-footer");
         setTop(chrome);
         setCenter(view);
-        setBottom(hint);
+        setBottom(footer);
         getStyleClass().add("web-login");
     }
 
@@ -122,6 +149,7 @@ final class WebLoginView extends BorderPane {
         window.initModality(Modality.WINDOW_MODAL);
         window.setTitle(name + "登录");
         setStyle(owner.getScene().getRoot().getStyle());
+        Ui.themed(this);
         Scene scene = new Scene(this);
         scene.getStylesheets().add(Ui.STYLESHEET);
         window.setScene(scene);
@@ -165,6 +193,91 @@ final class WebLoginView extends BorderPane {
         }
     }
 
+    /**
+     * Clears only this window's built-in browser login state: its in-memory cookies and the page's
+     * localStorage/sessionStorage. It never calls a provider logout endpoint, so sessions in other
+     * browsers stay valid, and credentials saved in settings are untouched.
+     *
+     * <p>123 keeps its token in {@code localStorage} of {@code https://yun.123pan.cn}, which a script
+     * can only reach while that origin is loaded. The login URL is therefore loaded first with scripts
+     * disabled, so the site cannot redirect away before storage is cleared; storage is cleared once
+     * that document is ready, and the page is then reloaded with scripts enabled.
+     */
+    private void clearLoginInfo() {
+        if (closed || clearing) {
+            return;
+        }
+        setClearing(true);
+        reloadAfterClear = false;
+        clearLoadStarted = false;
+        credentialStorageCleared = false;
+        clearError();
+        resetHint();
+        cookies.getCookieStore().removeAll();
+        clearPageStorage();
+        engine.setJavaScriptEnabled(false);
+        engine.load(login.url());
+    }
+
+    private void onClearLoadState(Worker.State state) {
+        if (state == Worker.State.RUNNING || state == Worker.State.SCHEDULED) {
+            clearLoadStarted = true;
+            return;
+        }
+        if (!clearLoadStarted) {
+            // Cancellation of the page that was loading before the clear started.
+            return;
+        }
+        clearLoadStarted = false;
+        if (reloadAfterClear) {
+            finishClearing(state != Worker.State.FAILED);
+            return;
+        }
+        if (state == Worker.State.SUCCEEDED && login.canRead(engine.getLocation())) {
+            engine.setJavaScriptEnabled(true);
+            clearPageStorage();
+            reloadAfterClear = true;
+            engine.reload();
+            return;
+        }
+        // Failed, cancelled, or redirected away from the drive origin: nothing more can be cleared here.
+        finishClearing(state != Worker.State.FAILED);
+    }
+
+    private void finishClearing(boolean loaded) {
+        setClearing(false);
+        reloadAfterClear = false;
+        engine.setJavaScriptEnabled(true);
+        if (loaded && "token".equals(login.field()) && !credentialStorageCleared) {
+            // The token lives only in the drive origin's localStorage, which was never reached.
+            showError("Cookie 已清除，但未能打开网盘主页清除本地保存的 Token，请稍后再点一次「清除登录信息」。");
+        } else if (loaded) {
+            hint.setText(WebLogin.WEB_LOGIN_CLEARED_MESSAGE);
+            hint.setGraphic(Icons.check());
+            if (!hint.getStyleClass().contains("success")) {
+                hint.getStyleClass().add("success");
+            }
+        } else {
+            Throwable failure = engine.getLoadWorker().getException();
+            showError("页面加载失败" + (failure == null || failure.getMessage() == null
+                    ? "。" : "：" + failure.getMessage()));
+        }
+    }
+
+    private void clearPageStorage() {
+        if (!login.allowsNavigation(engine.getLocation())) {
+            return;
+        }
+        try {
+            engine.executeScript(WebLogin.CLEAR_WEB_STORAGE_SCRIPT);
+            if (login.canRead(engine.getLocation())) {
+                credentialStorageCleared = true;
+            }
+        } catch (RuntimeException ignored) {
+            // No document is loaded yet, or scripts are unavailable on this page.
+        }
+    }
+
     private void onLocation(String url) {
         if (url == null || url.isBlank() || "about:blank".equals(url)) {
             return;
@@ -177,12 +290,16 @@ final class WebLoginView extends BorderPane {
     }
 
     private void save() {
+        if (closed || clearing) {
+            return;
+        }
         String url = engine.getLocation();
         if (!login.canRead(url)) {
             showError("请先完成登录并回到网盘主页。");
             return;
         }
         clearError();
+        resetHint();
         if ("token".equals(login.field())) {
             Object value;
             try {
@@ -218,6 +335,18 @@ final class WebLoginView extends BorderPane {
         } catch (IOException | IllegalArgumentException ex) {
             showError("保存失败：" + ex.getMessage());
         }
+    }
+
+    private void setClearing(boolean value) {
+        clearing = value;
+        clearButton.setDisable(value);
+        saveButton.setDisable(value);
+    }
+
+    private void resetHint() {
+        hint.setText(defaultHint);
+        hint.setGraphic(Icons.info());
+        hint.getStyleClass().remove("success");
     }
 
     private void showError(String text) {

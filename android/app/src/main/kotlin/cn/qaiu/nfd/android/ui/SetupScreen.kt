@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -105,8 +104,8 @@ fun SetupScreen(
     }
     val termuxInstalled = !BuildConfig.EMBEDDED_RUNTIME && TermuxBridge.installed(context)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         StatusCard(state, viewModel)
         if (BuildConfig.EMBEDDED_RUNTIME) {
@@ -191,8 +190,8 @@ fun SetupScreen(
             }
 
             if (state.connection is Connection.Unauthorized) {
-                Card {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("令牌不匹配", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                         Text("守护进程在运行，但令牌与本 App 不一致（例如重装过 App）。在 Termux 中执行：", style = MaterialTheme.typography.bodySmall)
                         val command = viewModel.tokenCommand()
@@ -217,8 +216,8 @@ fun SetupScreen(
 
 @Composable
 private fun StatusCard(state: UiState, viewModel: MainViewModel) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SectionCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (val connection = state.connection) {
                 is Connection.Online -> {
                     val h = connection.health
@@ -352,7 +351,7 @@ private fun DownloadSettings(state: UiState, viewModel: MainViewModel, pickFolde
                 Text("应用")
             }
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text("同时下载 ${concurrent.roundToInt()} 个任务", style = MaterialTheme.typography.bodySmall)
         Slider(value = concurrent, onValueChange = { concurrent = it }, valueRange = 1f..5f, steps = 3)
         Text("每个任务 ${connections.roundToInt()} 个连接（部分网盘限制并发，失败时可调低）", style = MaterialTheme.typography.bodySmall)
@@ -458,18 +457,15 @@ private fun AuthSettings(state: UiState, viewModel: MainViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            else -> auths.forEach { provider ->
+            else -> auths.forEachIndexed { index, provider ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
-                    Modifier.fillMaxWidth().clickable { editing = provider }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().clickable { editing = provider }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(provider.name)
-                        Text(
-                            if (provider.configured) "已配置" else "未配置",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (provider.configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(provider.name, style = MaterialTheme.typography.bodyLarge)
+                        StatusPill(if (provider.configured) "已配置" else "未配置", active = provider.configured)
                     }
                     val login = WebLogin.entries.firstOrNull { it.type == provider.type }
                     if (login != null && viewModel.canSaveWebLogin()) {
@@ -581,11 +577,16 @@ private fun EndpointSettings(viewModel: MainViewModel) {
 
 @Composable
 private fun Step(title: String, done: Boolean?, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (done == true) Text("已完成", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (done == true) StatusPill("已完成", active = true)
             }
             content()
         }
